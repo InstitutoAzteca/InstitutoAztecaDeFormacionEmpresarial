@@ -5,7 +5,7 @@ import { aviso, abrirModal, escapeHTML } from '../utils/ui.js';
 
 export function montarLogin({ alEntrar }) {
   const form = document.getElementById('login-form');
-  const inputEmail = document.getElementById('login-email');
+  const inputUsuario = document.getElementById('login-email');
   const inputPassword = document.getElementById('login-password');
   const error = document.getElementById('login-error');
   const boton = document.getElementById('login-enviar');
@@ -23,11 +23,11 @@ export function montarLogin({ alEntrar }) {
     evento.preventDefault();
     limpiarError();
 
-    const email = inputEmail.value.trim();
+    const usuario = inputUsuario.value.trim();
     const password = inputPassword.value;
 
-    if (!email || !password) {
-      mostrarError('Escribe tu correo y tu contraseña.');
+    if (!usuario || !password) {
+      mostrarError('Escribe tu usuario y tu contraseña.');
       return;
     }
 
@@ -35,8 +35,8 @@ export function montarLogin({ alEntrar }) {
     boton.textContent = 'Entrando…';
 
     try {
-      const usuario = await entrar(email, password);
-      await alEntrar(usuario);
+      const cuenta = await entrar(usuario, password);
+      await alEntrar(cuenta);
     } catch (errorEntrada) {
       mostrarError(errorEntrada.message);
     } finally {

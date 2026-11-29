@@ -4,6 +4,7 @@ export const SUPABASE_URL = 'https://bnonygghcgbqznikbvqt.supabase.co';
 export const SUPABASE_KEY = 'sb_publishable_fVL5ogmknjYQs7tGlczZPw_yN-diQ66';
 
 export const EDGE_FUNCTIONS = `${SUPABASE_URL}/functions/v1/iafe-personal`;
+export const EDGE_FUNCTIONS_LOGIN = `${SUPABASE_URL}/functions/v1/iafe-login`;
 export const BUCKET = 'iafe-documentos';
 
 export const TABLAS = Object.freeze({

@@ -22,9 +22,11 @@
 
 ## 🔐 Fase 2 — Cuentas y roles
 - [x] Edge Function `iafe-personal` (status, bootstrap, create-user, reset-password, set-active, set-role)
+- [x] Edge Function `iafe-login`: acceso por alias (`Areli`) o correo, sin revelar el correo
 - [x] Formulario de acceso con visibilidad de contraseña
 - [x] Arranque de la primera cuenta de administrador
 - [x] Pantalla *Usuarios*: alta, rol, activación y contraseña
+- [x] Cambiar contraseña propia (revoca las sesiones abiertas)
 
 ## 👥 Fase 3 — Alumnos
 - [x] Listado con búsqueda, filtros por nivel y estado
@@ -75,8 +77,10 @@
 ## 🚀 Fase 10 — Publicación
 - [x] Workflow de GitHub Pages
 - [x] README con instrucciones
-- [ ] Verificar el despliegue en producción
-- [ ] Revisión visual en móvil
+- [x] Verificar el despliegue en producción
+- [x] Revisión visual en móvil
+- [x] Base de datos limpia: sin alumnos, pagos ni archivos de prueba
+- [x] Una sola cuenta activa: Areli (administradora)
 
 ---
 

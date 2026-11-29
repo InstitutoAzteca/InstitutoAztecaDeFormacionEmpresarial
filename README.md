@@ -166,6 +166,32 @@ npx supabase functions deploy iafe-personal --project-ref bnonygghcgbqznikbvqt
 
 ---
 
+## 🔑 Acceso por alias (Edge Function `iafe-login`)
+
+En el formulario de acceso se puede escribir **el nombre de usuario** (`Areli`)
+en lugar del correo institucional. El alias se resuelve en el servidor contra
+el personal activo y la contraseña se verifica allí mismo: el correo nunca
+viaja al navegador y un alias equivocado responde el mismo error que una
+contraseña incorrecta.
+
+| Alias aceptado | Resultado |
+|---|---|
+| `Areli` | Acceso con el rol de esa persona. |
+| `areli`, `Arelí` | Igual (no distingue mayúsculas ni acentos). |
+| `Areli Relijánette` | Nombre completo. |
+| `parelijanette@gmail.com` | El correo completo sigue funcionando. |
+
+- Alias ambiguo (varias coincidencias) → acceso denegado, sin revelar cuáles.
+- Límite de 8 intentos por minuto y por par alias/IP.
+
+```bash
+npx supabase functions deploy iafe-login --project-ref bnonygghcgbqznikbvqt
+```
+
+Código fuente: [`supabase/functions/iafe-login/index.ts`](supabase/functions/iafe-login/index.ts).
+
+---
+
 ## 🗂️ Estructura
 
 ```
@@ -184,6 +210,7 @@ npx supabase functions deploy iafe-personal --project-ref bnonygghcgbqznikbvqt
 │                                   # documentos, estadisticas, usuarios, configuración
 ├── db/migrations/                  # SQL versionado de la base
 ├── supabase/functions/iafe-personal/
+├── supabase/functions/iafe-login/  # Acceso por alias (nombre de usuario)
 ├── tools/                          # Scripts de apoyo
 └── .github/workflows/deploy.yml    # Publicación en GitHub Pages
 ```
