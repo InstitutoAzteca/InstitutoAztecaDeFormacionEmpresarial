@@ -108,6 +108,10 @@ function cerrarMenuMovil() {
 }
 
 // ---------------------------------------------------------------- vistas ---
+// Cada navegación se renderiza en un contenedor aparte: si el usuario navega
+// rápido, la vista que llega tarde se descarta y no pisa a la nueva.
+let secuenciaRender = 0;
+
 async function renderRuta() {
   const contenido = document.getElementById('contenido');
   if (!contenido) return;
@@ -124,6 +128,8 @@ async function renderRuta() {
     return;
   }
 
+  const marca = ++secuenciaRender;
+
   const titulo = item.etiqueta;
   document.getElementById('miga-actual').textContent = titulo;
   pintarNavegacion();
@@ -134,17 +140,24 @@ async function renderRuta() {
       <span>Cargando…</span>
     </div>`;
 
+  const etapa = document.createElement('div');
+
   try {
-    await item.vista(contenido, { parametro, rol, perfil: estado.perfil });
+    await item.vista(etapa, { parametro, rol, perfil: estado.perfil });
   } catch (error) {
     console.error('[app] error al renderizar la vista', error);
+    if (marca !== secuenciaRender) return;
     contenido.innerHTML = `
       <div class="vacio">
         <h2 class="vacio__titulo">No se pudo cargar esta sección</h2>
         <p class="vacio__texto">${escapeHTML(error.message || 'Ocurrió un error inesperado.')}</p>
-        <button class="btn btn--borde" type="button" onclick="location.reload()">Recargar</button>
+        <div class="vacio__accion"><button class="btn btn--borde" type="button" onclick="location.reload()">Recargar</button></div>
       </div>`;
+    return;
   }
+
+  if (marca !== secuenciaRender) return;
+  contenido.replaceChildren(...etapa.childNodes);
 }
 
 // --------------------------------------------------------------- sesión ---

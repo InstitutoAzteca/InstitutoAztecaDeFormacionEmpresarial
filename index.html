@@ -26,18 +26,29 @@
   <!-- ===================== ACCESO ===================== -->
   <div id="login-view" class="login" hidden>
     <div class="login__arte">
-      <img src="assets/HeroImage_InstitutoAzteca.png" alt="" class="login__hero" />
+      <img src="assets/HeroImage_InstitutoAzteca.png" alt="" class="login__hero" width="3412" height="1228" />
+
+      <div class="login__emblema">
+        <img src="assets/FotoPerfil.png" alt="Logotipo del Instituto Azteca de Formación Empresarial" class="login__emblema-logo" width="950" height="950" />
+      </div>
+
       <div class="login__marca">
         <span class="login__siglas">IAFE</span>
         <h1 class="login__titulo">Instituto Azteca<br />de Formación Empresarial</h1>
         <p class="login__lema">Administración de alumnos, mensualidades, calificaciones y documentos oficiales.</p>
+        <ul class="login__modulos">
+          <li>Alumnos</li>
+          <li>Mensualidades</li>
+          <li>Calificaciones</li>
+          <li>Documentos oficiales</li>
+        </ul>
       </div>
     </div>
 
     <div class="login__panel">
       <div class="login__form-wrap">
         <div class="login__cabecera">
-          <img src="assets/FotoPerfil.png" alt="IAFE" class="login__logo" />
+          <p class="antetitulo">Acceso institucional</p>
           <h2 class="login__titulo-acceso" id="login-titulo">Acceso al panel</h2>
           <p class="login__subtitulo" id="login-subtitulo">Inicia sesión con tu cuenta institucional.</p>
         </div>
@@ -45,25 +56,26 @@
         <form id="login-form" class="form" novalidate>
           <div class="campo">
             <label class="etiqueta" for="login-email">Usuario o correo electrónico</label>
-            <input class="input" type="text" id="login-email" name="usuario" autocomplete="username" placeholder="Areli o nombre@institutoazteca.edu.mx" required />
+            <input class="input" type="text" id="login-email" name="usuario" autocomplete="username" spellcheck="false" autocapitalize="none" placeholder="Areli o nombre@institutoazteca.edu.mx" required />
             <span class="ayuda">Escribe tu nombre de usuario o tu correo institucional.</span>
           </div>
           <div class="campo">
             <label class="etiqueta" for="login-password">Contraseña</label>
             <div class="input-grupo">
               <input class="input" type="password" id="login-password" name="password" autocomplete="current-password" placeholder="••••••••" required />
-              <button type="button" class="input-grupo__boton" id="login-ver" aria-label="Mostrar contraseña">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-              </button>
+              <button type="button" class="input-grupo__boton" id="login-ver" aria-label="Mostrar contraseña" aria-pressed="false" title="Mostrar contraseña"></button>
             </div>
           </div>
-          <p class="alerta alerta--error" id="login-error" hidden></p>
-          <button class="btn btn--primario btn--bloque" type="submit" id="login-enviar">Entrar</button>
+          <p class="alerta alerta--error" id="login-error" role="alert" hidden></p>
+          <button class="btn btn--primario btn--lg btn--bloque" type="submit" id="login-enviar">Entrar</button>
         </form>
 
         <div class="login__pie">
-          <p class="login__nota">¿Eres la primera persona en usar la plataforma?</p>
-          <button class="btn btn--fantasma btn--bloque" type="button" id="btn-bootstrap">Configurar cuenta de administrador</button>
+          <div id="login-arranque" hidden>
+            <p class="login__nota">¿Eres la primera persona en usar la plataforma?</p>
+            <button class="btn btn--borde btn--bloque" type="button" id="btn-bootstrap">Configurar cuenta de administrador</button>
+          </div>
+          <p class="login__soporte">¿No puedes entrar? Pide a tu administrador que revise tu cuenta.</p>
         </div>
       </div>
     </div>

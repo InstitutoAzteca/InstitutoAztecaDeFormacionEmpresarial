@@ -56,6 +56,31 @@ protección.
 
 ---
 
+## 🎨 Sistema visual
+
+Papel frío, tinta azul marino y **oro reservado a los folios oficiales**. Serif
+(Fraunces) para títulos, sans (Inter) para la operación y monoespaciada
+(JetBrains Mono) para códigos y cifras que deben leerse como registro oficial.
+
+| Pieza | Regla |
+|---|---|
+| **Botones** | Una sola acción primaria por pantalla. `--borde` para lo secundario, `--fantasma` para lo terciario, `--oro` sólo para emitir documentos oficiales, `--peligro` para lo destructivo. Alturas: 28 px (`--sm`), 36 px, 44 px (`--lg`, móvil). El estado de trabajo se muestra con spinner **sin cambiar el ancho** del botón. |
+| **Iconos** | Trazo 1.6 sobre lienzo de 24 px. Todo botón sólo-icono lleva `aria-label` y `title`. |
+| **Estados vacíos** | Un solo componente `.vacio`: qué falta, por qué importa y el siguiente paso (botón de acción). |
+| **Carga** | `.cargando--pagina` (vista completa), `.cargando--fila` (esqueleto de tabla) y `.cargando--bloque` (tarjeta). |
+| **Tablas** | `.tabla--apilable` en ≤640 px: cada fila se convierte en tarjeta y cada celda muestra su etiqueta (`data-label`). Las matrices anchas (mensualidades, calificaciones) fijan la cabecera y la primera columna. |
+| **Paginación y filtros** | `.barra-filtros`: buscador, filtros y contador en una sola tira, arriba de la tabla. |
+| **Filtros de cobro** | `.regla-cobro`: filete dorado con las condiciones vigentes (monto, día de vencimiento). |
+| **Panel** | Los KPI son enlaces; la **línea de tiempo de cobranza** es el calendario real del mes (días, día 15 de vencimiento, avance de lo recaudado). |
+
+**Responsive**: se diseña primero el teléfono (390 px) y luego se escala.
+Puntos de corte por contenido: 380 / 560 / 640 / 960 px. En móvil los diálogos
+son hojas inferiores, las tablas se apilan y las acciones principales ocupan el
+ancho completo. Respeta `prefers-reduced-motion`, `env(safe-area-inset-*)` y
+mantiene objetivos táctiles de 44 px.
+
+---
+
 ## 🧭 Navegación
 
 El menú lateral tiene dos bloques:

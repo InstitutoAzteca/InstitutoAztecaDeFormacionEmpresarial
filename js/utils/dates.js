@@ -93,6 +93,21 @@ export function textoVencimiento(mes, anio, diaLimite = 15) {
   return `vence el ${dia} de ${nombreMes(mes).toLowerCase()} de ${anio}`;
 }
 
+/** Días que tiene un mes (28, 29, 30 o 31). */
+export function diasEnMes(mes, anio) {
+  return new Date(Number(anio), Number(mes), 0).getDate();
+}
+
+/** Días transcurridos desde el vencimiento de un periodo (0 si no ha vencido). */
+export function diasAtraso(mes, anio, diaLimite = 15) {
+  const dia = Math.min(Math.max(Number(diaLimite) || 1, 1), 28);
+  const vencimiento = new Date(Number(anio), Number(mes) - 1, dia);
+  const hoy = new Date();
+  const inicio = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate());
+  const dias = Math.floor((inicio - vencimiento) / 86400000);
+  return dias > 0 ? dias : 0;
+}
+
 /** Formato monetario MXN sin decimales. */
 export function dinero(numero) {
   const valor = Number(numero ?? 0);

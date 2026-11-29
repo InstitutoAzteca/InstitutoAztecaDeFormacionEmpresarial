@@ -3,15 +3,26 @@
 import { ROL, TABLAS, TIPOS_DOCUMENTO, TIPOS_ARCHIVO, METODOS_PAGO, CONCEPTOS } from '../config.js';
 import { estado } from '../state.js';
 import { obtenerAlumno, registrarBaja, reingresarAlumno } from '../services/alumnos.js';
-import { listar } from '../services/db.js';
 import { documentosDeAlumno, subirDocumento, enlaceDocumento, borrarDocumento, reemplazarDocumento, tamanoLegible, etiquetaTipoArchivo } from '../services/documentos.js';
 import { pagosDeAlumno, registrarPago, etiquetaMetodo, etiquetaConcepto } from '../services/pagos.js';
-import { calificacionesDeAlumno, resumenAcademico, etiquetaPeriodo } from '../services/calificaciones.js';
+import { calificacionesDeAlumno, resumenAcademico } from '../services/calificaciones.js';
 import { constanciasDeAlumno } from '../services/constancias.js';
-import { listar as listarTabla } from '../services/db.js';
-import { escapeHTML, aviso, confirmar, abrirModal, ICONO } from '../utils/ui.js';
-import { dinero, fechaLarga, formatoFecha, hoyISO, mesActual, anioActual, nombreMes, promedio, periodoVencido, textoVencimiento } from '../utils/dates.js';
+import { listar as listarTabla, urlFirmada } from '../services/db.js';
+import {
+  escapeHTML, aviso, confirmar, abrirModal, ICONO, iniciales, colorAvatar,
+  botonCargando, enfocarError,
+} from '../utils/ui.js';
+import {
+  dinero, fechaLarga, formatoFecha, hoyISO, nombreMes, periodoVencido, textoVencimiento,
+} from '../utils/dates.js';
 import { abrirFormularioAlumno } from './alumnos.js';
+
+const ESTADO_PAGO = {
+  pagada: '<span class="pastilla pastilla--exito">Pagada</span>',
+  pendiente: '<span class="pastilla pastilla--aviso">Pendiente</span>',
+  becado: '<span class="pastilla pastilla--info">Becado</span>',
+  condonado: '<span class="pastilla pastilla--neutro">Condonado</span>',
+};
 
 export async function renderFicha(contenido, { alumnoId, rol }) {
   const esAdmin = rol === ROL.ADMIN;
@@ -22,7 +33,7 @@ export async function renderFicha(contenido, { alumnoId, rol }) {
       <div class="vacio">
         <h2 class="vacio__titulo">Alumno no encontrado</h2>
         <p class="vacio__texto">El expediente que buscas ya no existe.</p>
-        <a class="btn btn--borde" href="#/alumnos">Volver al listado</a>
+        <div class="vacio__accion"><a class="btn btn--borde" href="#/alumnos">Volver al listado</a></div>
       </div>`;
     return;
   }
@@ -37,19 +48,16 @@ export async function renderFicha(contenido, { alumnoId, rol }) {
   contenido.innerHTML = `
     <div class="pagina">
       <div class="pagina__cabecera">
-        <div>
-          <p class="antetitulo"><a href="#/alumnos">Alumnos</a> / Expediente</p>
-          <h1 class="pagina__titulo">${escapeHTML(nombre)}</h1>
-          <p class="pagina__sub">
-            <span class="mono">${escapeHTML(alumno.codigo)}</span>
-            ${alumno.curp ? ` · <span class="mono">${escapeHTML(alumno.curp)}</span>` : ''}
-            · ${escapeHTML(alumno.nivel?.nombre ?? 'Sin nivel')}
-            ${alumno.grupo ? ` · ${escapeHTML(alumno.grupo.nombre)}` : ''}
-            · Ciclo ${escapeHTML(alumno.ciclo || '—')}
-          </p>
+        <div class="ficha-cabecera">
+          <span class="avatar avatar--grande" id="ficha-avatar">··</span>
+          <div>
+            <p class="antetitulo"><a href="#/alumnos">Alumnos</a> / Expediente</p>
+            <h1 class="pagina__titulo">${escapeHTML(nombre)}</h1>
+            <div class="ficha-chips" id="ficha-chips"></div>
+          </div>
         </div>
         <div class="pagina__acciones">
-          <a class="btn btn--borde" href="#/alumnos">Volver</a>
+          <a class="btn btn--borde" href="#/alumnos">Volver al listado</a>
           ${esAdmin ? `<button class="btn btn--borde" type="button" id="btn-editar">${ICONO.editar} Editar</button>` : ''}
           ${esAdmin ? `<button class="btn btn--primario" type="button" id="btn-pago">${ICONO.pagos} Registrar pago</button>` : ''}
         </div>
@@ -59,20 +67,38 @@ export async function renderFicha(contenido, { alumnoId, rol }) {
 
       <section class="tarjeta">
         <div class="tarjeta__cuerpo tarjeta__cuerpo--liso">
-          <nav class="pestanas" style="padding:0 20px" role="tablist">
-            <button class="pestana is-activa" type="button" data-panel="datos" role="tab">Datos</button>
-            <button class="pestana" type="button" data-panel="documentos" role="tab">Documentos</button>
-            <button class="pestana" type="button" data-panel="pagos" role="tab">Pagos</button>
-            <button class="pestana" type="button" data-panel="calificaciones" role="tab">Calificaciones</button>
-            <button class="pestana" type="button" data-panel="expediente" role="tab">Documentos oficiales</button>
+          <nav class="pestanas pestanas--sola" role="tablist" aria-label="Contenido del expediente">
+            <button class="pestana is-activa" type="button" role="tab" id="tab-datos" aria-controls="panel-contenido" aria-selected="true" data-panel="datos">Datos</button>
+            <button class="pestana" type="button" role="tab" id="tab-documentos" aria-controls="panel-contenido" aria-selected="false" data-panel="documentos">Documentos</button>
+            <button class="pestana" type="button" role="tab" id="tab-pagos" aria-controls="panel-contenido" aria-selected="false" data-panel="pagos">Pagos</button>
+            <button class="pestana" type="button" role="tab" id="tab-calificaciones" aria-controls="panel-contenido" aria-selected="false" data-panel="calificaciones">Calificaciones</button>
+            <button class="pestana" type="button" role="tab" id="tab-expediente" aria-controls="panel-contenido" aria-selected="false" data-panel="expediente">Oficiales</button>
           </nav>
-          <div id="panel-contenido"></div>
+          <div id="panel-contenido" role="tabpanel" aria-labelledby="tab-datos"></div>
         </div>
       </section>
     </div>`;
 
   const panel = contenido.querySelector('#panel-contenido');
   const kpis = contenido.querySelector('#ficha-kpis');
+  const chips = contenido.querySelector('#ficha-chips');
+
+  const avatar = contenido.querySelector('#ficha-avatar');
+  avatar.textContent = iniciales(alumno.nombre, alumno.apellidos);
+  avatar.style.background = colorAvatar(nombre);
+
+  const pintarChips = () => {
+    const lista = [
+      `<span class="chip chip--mono">${escapeHTML(alumno.codigo)}</span>`,
+      alumno.nivel ? `<span class="chip chip--navy">${escapeHTML(alumno.nivel.nombre)}</span>` : '',
+      alumno.grupo ? `<span class="chip">${escapeHTML(alumno.grupo.nombre)}</span>` : '',
+      `<span class="chip">Ciclo ${escapeHTML(alumno.ciclo || '—')}</span>`,
+      alumno.becado ? '<span class="chip chip--info">Becado</span>' : '',
+      alumno.estado === 'baja' ? '<span class="chip chip--error">Baja</span>' : '',
+    ].filter(Boolean);
+    chips.innerHTML = lista.join('');
+  };
+  pintarChips();
 
   const pintarKpis = async () => {
     const [pagos, calificaciones, documentos] = await Promise.all([
@@ -103,7 +129,7 @@ export async function renderFicha(contenido, { alumnoId, rol }) {
       <article class="kpi kpi--oro">
         <span class="kpi__etiqueta">Promedio general</span>
         <strong class="kpi__valor">${resumen.promedioGeneral ?? '—'}</strong>
-        <span class="kpi__nota">${resumen.totalMaterias} materia(s) · ${resumen.aprobado === null ? 'sin evaluations' : resumen.aprobado ? 'aprobado' : 'en riesgo'}</span>
+        <span class="kpi__nota">${resumen.totalMaterias} materia(s) · ${resumen.aprobado === null ? 'sin evaluaciones' : resumen.aprobado ? 'aprobado' : 'en riesgo'}</span>
       </article>
       <article class="kpi kpi--neutro">
         <span class="kpi__etiqueta">Documentación</span>
@@ -120,19 +146,35 @@ export async function renderFicha(contenido, { alumnoId, rol }) {
     expediente: () => panelExpediente(alumno, esAdmin),
   };
 
+  let panelActivo = 'datos';
+
+  const recargar = async () => {
+    const actualizado = await obtenerAlumno(alumnoId);
+    if (actualizado) Object.assign(alumno, actualizado);
+    pintarChips();
+    await pintarKpis();
+    await mostrar(panelActivo);
+  };
+
   const mostrar = async (nombre) => {
-    panel.innerHTML = '<div class="cargando"><span class="cargando__giro"></span></div>';
+    panelActivo = nombre;
+    panel.innerHTML = '<div class="cargando cargando--bloque"><span class="cargando__giro"></span></div>';
     panel.innerHTML = await paneles[nombre]();
-    if (nombre === 'datos') conectarDatos(alumno, esAdmin, contenido);
-    if (nombre === 'documentos') conectarDocumentos(alumno, esAdmin);
-    if (nombre === 'pagos') conectarPagos(alumno, esAdmin);
-    if (nombre === 'expediente') conectarExpediente(alumno);
+    panel.setAttribute('aria-labelledby', `tab-${nombre}`);
+    if (nombre === 'datos') conectarDatos(alumno, esAdmin, panel, recargar);
+    if (nombre === 'documentos') conectarDocumentos(alumno, esAdmin, panel, recargar);
+    if (nombre === 'pagos') conectarPagos(alumno, esAdmin, panel, recargar);
+    if (nombre === 'expediente') conectarExpediente(alumno, esAdmin, panel);
   };
 
   contenido.querySelectorAll('[data-panel]').forEach((boton) => {
     boton.addEventListener('click', () => {
-      contenido.querySelectorAll('[data-panel]').forEach((b) => b.classList.remove('is-activa'));
+      contenido.querySelectorAll('[data-panel]').forEach((b) => {
+        b.classList.remove('is-activa');
+        b.setAttribute('aria-selected', 'false');
+      });
       boton.classList.add('is-activa');
+      boton.setAttribute('aria-selected', 'true');
       mostrar(boton.dataset.panel);
     });
   });
@@ -144,15 +186,14 @@ export async function renderFicha(contenido, { alumnoId, rol }) {
       alumno,
       alGuardar: async () => {
         aviso('Datos actualizados', 'exito');
-        window.location.reload();
+        await recargar();
       },
     });
   });
 
   contenido.querySelector('#btn-pago')?.addEventListener('click', () => {
     abrirFormularioPago(alumno, async () => {
-      await pintarKpis();
-      await mostrar('pagos');
+      await recargar();
     });
   });
 
@@ -163,7 +204,7 @@ export async function renderFicha(contenido, { alumnoId, rol }) {
 // ------------------------------------------------------------------ datos --
 function panelDatos(alumno, esAdmin) {
   return `
-    <div style="padding:24px">
+    <div class="pestanas__panel">
       <div class="rejilla rejilla--3">
         <div>
           <h3 class="seccion__titulo mb-3">Identificación</h3>
@@ -216,7 +257,7 @@ function panelDatos(alumno, esAdmin) {
 // ------------------------------------------------------------- documentos --
 function panelDocumentos(alumno, esAdmin) {
   return `
-    <div style="padding:24px">
+    <div class="pestanas__panel">
       <div class="fila--separada mb-4">
         <div>
           <h3 class="seccion__titulo">Documentación del alumno</h3>
@@ -229,26 +270,26 @@ function panelDocumentos(alumno, esAdmin) {
             .map(([valor, etiqueta]) => `<option value="${valor}">${escapeHTML(etiqueta)}</option>`)
             .join('')}
         </select>
-        <label class="btn btn--primario" for="input-doc-alumno" role="button">
+        <label class="btn btn--primario" for="input-doc-alumno">
           ${ICONO.subir} Subir PDF
         </label>
         <input type="file" id="input-doc-alumno" accept="application/pdf,.pdf" hidden />
       </div>
       <div id="lista-documentos">
-        <div class="cargando"><span class="cargando__giro"></span></div>
+        <div class="cargando cargando--fila"><span></span><span></span></div>
       </div>
     </div>`;
 }
 
-async function conectarDocumentos(alumno, esAdmin) {
-  const lista = document.querySelector('#lista-documentos');
+async function conectarDocumentos(alumno, esAdmin, raiz, recargar) {
+  const lista = raiz.querySelector('#lista-documentos');
   if (!lista) return;
 
   const pintar = async () => {
     const documentos = await documentosDeAlumno(alumno.id);
     if (!documentos.length) {
       lista.innerHTML = `
-        <div class="vacio" style="border:0">
+        <div class="vacio vacio--plano">
           <h3 class="vacio__titulo">Sin documentos</h3>
           <p class="vacio__texto">Sube la identificación, el acta de nacimiento o cualquier documento que respalde el expediente.</p>
         </div>`;
@@ -256,33 +297,24 @@ async function conectarDocumentos(alumno, esAdmin) {
     }
 
     lista.innerHTML = `
-      <div class="tabla-envoltura">
-        <table class="tabla">
-          <thead><tr><th>Documento</th><th>Tipo</th><th>Tamaño</th><th>Subido</th><th class="tabla__acciones"></th></tr></thead>
-          <tbody>
-            ${documentos
-              .map(
-                (doc) => `
-              <tr>
-                <td>
-                  <div class="celda-principal">
-                    <span class="celda-principal__titulo">${escapeHTML(doc.nombre_archivo)}</span>
-                    ${doc.nota ? `<span class="celda-principal__meta">${escapeHTML(doc.nota)}</span>` : ''}
-                  </div>
-                </td>
-                <td class="pequeno">${escapeHTML(etiquetaTipoArchivo(doc.tipo))}</td>
-                <td class="pequeno mono">${escapeHTML(tamanoLegible(doc.tamano))}</td>
-                <td class="pequeno tenue">${escapeHTML(formatoFecha(doc.creado_en))}</td>
-                <td class="tabla__acciones">
-                  <button class="btn btn--sm btn--borde" type="button" data-descargar="${doc.id}">Ver</button>
-                  ${esAdmin ? `<button class="btn btn--sm btn--fantasma btn--icono" type="button" data-reemplazar="${doc.id}" aria-label="Reemplazar documento" title="Reemplazar">${ICONO.reemplazar}</button>` : ''}
-                  ${esAdmin ? `<button class="btn btn--sm btn--fantasma btn--icono" type="button" data-borrar="${doc.id}" aria-label="Eliminar documento" title="Eliminar">${ICONO.borrar}</button>` : ''}
-                </td>
-              </tr>`,
-              )
-              .join('')}
-          </tbody>
-        </table>
+      <div class="docs-lista">
+        ${documentos
+          .map(
+            (doc) => `
+          <article class="doc">
+            <span class="doc__icono">${ICONO.documento}</span>
+            <div class="doc__datos">
+              <span class="doc__nombre">${escapeHTML(doc.nombre_archivo)}</span>
+              <span class="doc__meta">${escapeHTML(etiquetaTipoArchivo(doc.tipo))} · ${escapeHTML(tamanoLegible(doc.tamano))} · ${escapeHTML(formatoFecha(doc.creado_en))}</span>
+            </div>
+            <div class="doc__acciones">
+              <button class="btn btn--sm btn--borde" type="button" data-descargar="${doc.id}">Ver</button>
+              ${esAdmin ? `<button class="btn btn--sm btn--fantasma btn--icono" type="button" data-reemplazar="${doc.id}" aria-label="Reemplazar ${escapeHTML(doc.nombre_archivo)}" title="Reemplazar">${ICONO.reemplazar}</button>` : ''}
+              ${esAdmin ? `<button class="btn btn--sm btn--fantasma btn--icono btn--fantasma--peligro" type="button" data-borrar="${doc.id}" aria-label="Eliminar ${escapeHTML(doc.nombre_archivo)}" title="Eliminar">${ICONO.borrar}</button>` : ''}
+            </div>
+          </article>`,
+          )
+          .join('')}
       </div>`;
 
     lista.querySelectorAll('[data-descargar]').forEach((boton) => {
@@ -314,6 +346,7 @@ async function conectarDocumentos(alumno, esAdmin) {
             await reemplazarDocumento(documento, archivo, estado.perfil?.id ?? null);
             aviso('Documento actualizado', 'exito');
             await pintar();
+            await recargar();
           } catch (error) {
             aviso(error.message || 'No se pudo reemplazar el documento.', 'error');
           }
@@ -335,14 +368,15 @@ async function conectarDocumentos(alumno, esAdmin) {
         await borrarDocumento(documento);
         aviso('Documento eliminado', 'exito');
         await pintar();
+        await recargar();
       });
     });
   };
 
   await pintar();
 
-  const input = document.querySelector('#input-doc-alumno');
-  const selectTipo = document.querySelector('#doc-tipo');
+  const input = raiz.querySelector('#input-doc-alumno');
+  const selectTipo = raiz.querySelector('#doc-tipo');
   input?.addEventListener('change', async () => {
     const archivo = input.files?.[0];
     if (!archivo) return;
@@ -351,6 +385,7 @@ async function conectarDocumentos(alumno, esAdmin) {
       aviso('Documento subido', 'exito');
       input.value = '';
       await pintar();
+      await recargar();
     } catch (error) {
       aviso(error.message, 'error');
       input.value = '';
@@ -359,10 +394,10 @@ async function conectarDocumentos(alumno, esAdmin) {
 }
 
 // ------------------------------------------------------------ baja / alta --
-async function conectarDatos(alumno, esAdmin, contenido) {
+async function conectarDatos(alumno, esAdmin, raiz, recargar) {
   if (!esAdmin) return;
 
-  contenido.querySelector('#btn-baja')?.addEventListener('click', async () => {
+  raiz.querySelector('#btn-baja')?.addEventListener('click', async () => {
     const ok = await confirmar({
       titulo: 'Registrar baja',
       mensaje:
@@ -371,7 +406,6 @@ async function conectarDatos(alumno, esAdmin, contenido) {
     });
     if (!ok) return;
 
-    const { abrirModal } = await import('../utils/ui.js');
     const modal = abrirModal({
       titulo: 'Baja del alumno',
       subtitulo: [alumno.nombre, alumno.apellidos].filter(Boolean).join(' '),
@@ -401,7 +435,7 @@ async function conectarDatos(alumno, esAdmin, contenido) {
             <label class="etiqueta" for="bj-motivo">Motivo</label>
             <textarea class="textarea" id="bj-motivo" name="motivo" required></textarea>
           </div>
-          <p class="alerta alerta--error" id="bj-error" hidden></p>
+          <p class="alerta alerta--error" id="bj-error" role="alert" hidden></p>
         </form>`,
       pie: `
         <button class="btn btn--borde" type="button" data-cerrar>Cancelar</button>
@@ -412,6 +446,7 @@ async function conectarDatos(alumno, esAdmin, contenido) {
 
     const form = modal.panel.querySelector('#form-baja');
     const error = modal.panel.querySelector('#bj-error');
+    const boton = modal.panel.querySelector('[type="submit"]');
 
     form.addEventListener('submit', async (evento) => {
       evento.preventDefault();
@@ -421,22 +456,25 @@ async function conectarDatos(alumno, esAdmin, contenido) {
       if (!datos.motivo?.trim()) {
         error.textContent = 'Escribe el motivo de la baja.';
         error.removeAttribute('hidden');
+        enfocarError(form);
         return;
       }
 
+      botonCargando(boton, true);
       try {
         await registrarBaja(alumno.id, datos, estado.perfil?.id ?? null);
         aviso('Baja registrada', 'exito');
         modal.close();
-        window.location.reload();
+        await recargar();
       } catch (errorBaja) {
         error.textContent = errorBaja.message || 'No se pudo registrar la baja.';
         error.removeAttribute('hidden');
+        botonCargando(boton, false);
       }
     });
   });
 
-  contenido.querySelector('#btn-reingresar')?.addEventListener('click', async () => {
+  raiz.querySelector('#btn-reingresar')?.addEventListener('click', async () => {
     const ok = await confirmar({
       titulo: 'Reingresar alumno',
       mensaje: 'El alumno volverá a estar activo en la plataforma.',
@@ -445,7 +483,7 @@ async function conectarDatos(alumno, esAdmin, contenido) {
     if (!ok) return;
     await reingresarAlumno(alumno.id);
     aviso('Alumno reactivado', 'exito');
-    window.location.reload();
+    await recargar();
   });
 }
 
@@ -462,7 +500,7 @@ function panelPagos(alumno, esAdmin) {
     .join(' · ');
 
   return `
-    <div style="padding:24px">
+    <div class="pestanas__panel">
       <div class="fila--separada mb-4">
         <div>
           <h3 class="seccion__titulo">Historial de pagos</h3>
@@ -471,50 +509,54 @@ function panelPagos(alumno, esAdmin) {
         </div>
         ${esAdmin ? `<button class="btn btn--primario" type="button" id="btn-agregar-pago">${ICONO.agregar} Registrar pago</button>` : ''}
       </div>
-      <div id="lista-pagos"><div class="cargando"><span class="cargando__giro"></span></div></div>
+      <div id="lista-pagos"><div class="cargando cargando--fila"><span></span><span></span></div></div>
     </div>`;
 }
 
-async function conectarPagos(alumno, esAdmin) {
-  const lista = document.querySelector('#lista-pagos');
+async function conectarPagos(alumno, esAdmin, raiz, recargar) {
+  const lista = raiz.querySelector('#lista-pagos');
   if (!lista) return;
 
   const pintar = async () => {
     const pagos = await pagosDeAlumno(alumno.id);
     if (!pagos.length) {
       lista.innerHTML = `
-        <div class="vacio" style="border:0">
+        <div class="vacio vacio--plano">
           <h3 class="vacio__titulo">Sin pagos registrados</h3>
           <p class="vacio__texto">Registra la primera mensualidad para iniciar el historial del alumno.</p>
+          ${
+            esAdmin
+              ? '<div class="vacio__accion"><button class="btn btn--primario" type="button" id="btn-primero-pago">Registrar pago</button></div>'
+              : ''
+          }
         </div>`;
+      lista.querySelector('#btn-primero-pago')?.addEventListener('click', () => {
+        abrirFormularioPago(alumno, async () => {
+          await pintar();
+          await recargar();
+        });
+      });
       return;
     }
 
-    const porEstado = {
-      pagada: '<span class="pastilla pastilla--exito">Pagada</span>',
-      pendiente: '<span class="pastilla pastilla--aviso">Pendiente</span>',
-      becado: '<span class="pastilla pastilla--info">Becado</span>',
-      condonado: '<span class="pastilla pastilla--neutro">Condonado</span>',
-    };
-
     lista.innerHTML = `
       <div class="tabla-envoltura">
-        <table class="tabla">
-          <thead><tr><th>Periodo</th><th>Concepto</th><th class="tabla__num">Monto</th><th>Estado</th><th>Fecha</th><th>Método</th><th class="tabla__acciones"></th></tr></thead>
+        <table class="tabla tabla--apilable">
+          <thead><tr><th scope="col">Periodo</th><th scope="col">Concepto</th><th scope="col" class="tabla__num">Monto</th><th scope="col">Estado</th><th scope="col">Fecha</th><th scope="col">Método</th><th scope="col" class="tabla__acciones"></th></tr></thead>
           <tbody>
             ${pagos
               .map(
                 (p) => `
               <tr>
-                <td class="mono pequeno">${escapeHTML(nombreMes(p.mes))} ${p.anio}</td>
-                <td class="pequeno">${escapeHTML(etiquetaConcepto(p.concepto))}</td>
-                <td class="tabla__num mono">${dinero(p.monto)}</td>
-                <td>${porEstado[p.estado] ?? p.estado}</td>
-                <td class="pequeno">${escapeHTML(p.fecha_pago ? formatoFecha(p.fecha_pago) : '—')}</td>
-                <td class="pequeno">${escapeHTML(etiquetaMetodo(p.metodo))}</td>
-                <td class="tabla__acciones">
+                <td data-label="Periodo" class="mono pequeno">${escapeHTML(nombreMes(p.mes))} ${p.anio}</td>
+                <td data-label="Concepto" class="pequeno">${escapeHTML(etiquetaConcepto(p.concepto))}</td>
+                <td data-label="Monto" class="tabla__num mono">${dinero(p.monto)}</td>
+                <td data-label="Estado">${ESTADO_PAGO[p.estado] ?? escapeHTML(p.estado)}</td>
+                <td data-label="Fecha" class="pequeno">${escapeHTML(p.fecha_pago ? formatoFecha(p.fecha_pago) : '—')}</td>
+                <td data-label="Método" class="pequeno">${escapeHTML(etiquetaMetodo(p.metodo))}</td>
+                <td data-label="" class="tabla__acciones">
                   ${p.folio ? `<span class="folio">${escapeHTML(p.folio)}</span>` : ''}
-                  ${esAdmin ? `<button class="btn btn--sm btn--fantasma" type="button" data-editar-pago="${p.id}" aria-label="Editar pago">${ICONO.editar}</button>` : ''}
+                  ${esAdmin ? `<button class="btn btn--sm btn--fantasma btn--icono" type="button" data-editar-pago="${p.id}" aria-label="Editar pago de ${escapeHTML(nombreMes(p.mes))}" title="Editar">${ICONO.editar}</button>` : ''}
                 </td>
               </tr>`,
               )
@@ -526,15 +568,21 @@ async function conectarPagos(alumno, esAdmin) {
     lista.querySelectorAll('[data-editar-pago]').forEach((boton) => {
       boton.addEventListener('click', () => {
         const pago = pagos.find((p) => p.id === boton.dataset.editarPago);
-        abrirFormularioPago(alumno, pintar, pago);
+        abrirFormularioPago(alumno, async () => {
+          await pintar();
+          await recargar();
+        }, pago);
       });
     });
   };
 
   await pintar();
 
-  document.querySelector('#btn-agregar-pago')?.addEventListener('click', () => {
-    abrirFormularioPago(alumno, pintar);
+  raiz.querySelector('#btn-agregar-pago')?.addEventListener('click', () => {
+    abrirFormularioPago(alumno, async () => {
+      await pintar();
+      await recargar();
+    });
   });
 }
 
@@ -562,7 +610,7 @@ export function abrirFormularioPago(alumno, alGuardar, pago = null) {
       <form class="form" id="form-pago" novalidate>
         ${
           esBecado
-            ? `<p class="alerta alerta--info">Alumno becado: no se cobra mensualidad. El cobro se registra con estado “Becado”.</p>`
+            ? '<p class="alerta alerta--info">Alumno becado: no se cobra mensualidad. El cobro se registra con estado “Becado”.</p>'
             : ''
         }
         <div class="rejilla">
@@ -633,7 +681,7 @@ export function abrirFormularioPago(alumno, alGuardar, pago = null) {
           <input class="input" id="pg-nota" name="nota" value="${escapeHTML(pago?.nota ?? '')}" />
         </div>
 
-        <p class="alerta alerta--error" id="pg-error" hidden></p>
+        <p class="alerta alerta--error" id="pg-error" role="alert" hidden></p>
       </form>`,
     pie: `
       <button class="btn btn--borde" type="button" data-cerrar>Cancelar</button>
@@ -644,6 +692,7 @@ export function abrirFormularioPago(alumno, alGuardar, pago = null) {
 
   const form = modal.panel.querySelector('#form-pago');
   const error = modal.panel.querySelector('#pg-error');
+  const boton = modal.panel.querySelector('[type="submit"]');
 
   // Vencimiento del periodo elegido (día límite del nivel).
   const selMes = form.querySelector('#pg-mes');
@@ -677,14 +726,17 @@ export function abrirFormularioPago(alumno, alGuardar, pago = null) {
     if (!Number.isFinite(monto) || monto < 0) {
       error.textContent = 'El monto debe ser un número válido.';
       error.removeAttribute('hidden');
+      enfocarError(form);
       return;
     }
     if (datos.estado === 'pagada' && !datos.fecha_pago) {
       error.textContent = 'Indica la fecha del pago.';
       error.removeAttribute('hidden');
+      enfocarError(form);
       return;
     }
 
+    botonCargando(boton, true);
     try {
       await registrarPago({
         alumno_id: alumno.id,
@@ -706,6 +758,7 @@ export function abrirFormularioPago(alumno, alGuardar, pago = null) {
     } catch (errorPago) {
       error.textContent = errorPago.message || 'No se pudo registrar el pago.';
       error.removeAttribute('hidden');
+      botonCargando(boton, false);
     }
   });
 }
@@ -717,46 +770,48 @@ async function panelCalificaciones(alumno) {
 
   if (!calificaciones.length) {
     return `
-      <div style="padding:24px">
-        <div class="vacio" style="border:0">
+      <div class="pestanas__panel">
+        <div class="vacio vacio--plano">
           <h3 class="vacio__titulo">Sin calificaciones</h3>
           <p class="vacio__texto">La maestra puede capturar los parciales en la sección Calificaciones.</p>
-          <a class="btn btn--borde mt-4" href="#/calificaciones">Ir a calificaciones</a>
+          <div class="vacio__accion"><a class="btn btn--borde" href="#/calificaciones">Ir a calificaciones</a></div>
         </div>
       </div>`;
   }
 
   return `
-    <div style="padding:24px">
+    <div class="pestanas__panel">
       <div class="fila--separada mb-4">
         <div>
           <h3 class="seccion__titulo">Rendimiento académico</h3>
           <p class="pequeno tenue">Escala de 0 a 10 · mínima aprobatoria ${estado.config?.escala_minima ?? 6}</p>
         </div>
-        <span class="folio">Promedio ${resumen.promedioGeneral ?? '—'}</span>
+        <span class="pastilla pastilla--navy">Promedio ${resumen.promedioGeneral ?? '—'}</span>
       </div>
       <div class="tabla-envoltura">
-        <table class="tabla">
+        <table class="tabla tabla--apilable">
           <thead>
-            <tr><th>Materia</th><th>Parcial 1</th><th>Parcial 2</th><th>Parcial 3</th><th>Final</th><th>Estado</th></tr>
+            <tr><th scope="col">Materia</th><th scope="col">Parcial 1</th><th scope="col">Parcial 2</th><th scope="col">Parcial 3</th><th scope="col">Final</th><th scope="col">Estado</th></tr>
           </thead>
           <tbody>
             ${resumen.filas
               .map(
                 (fila) => `
               <tr>
-                <td class="celda-principal__titulo">${escapeHTML(fila.materia)}</td>
-                <td class="mono pequeno">${fila.notas.parcial_1 ?? '—'}</td>
-                <td class="mono pequeno">${fila.notas.parcial_2 ?? '—'}</td>
-                <td class="mono pequeno">${fila.notas.parcial_3 ?? '—'}</td>
-                <td class="mono pequeno">${fila.final ?? '—'}</td>
-                <td>${
-                  fila.aprobado === null
-                    ? '<span class="pastilla pastilla--neutro">Sin nota</span>'
-                    : fila.aprobado
-                      ? '<span class="pastilla pastilla--exito">Aprobado</span>'
-                      : '<span class="pastilla pastilla--error">Reprobado</span>'
-                }</td>
+                <td data-label="Materia" class="celda-principal__titulo">${escapeHTML(fila.materia)}</td>
+                <td data-label="Parcial 1" class="mono pequeno">${fila.notas.parcial_1 ?? '—'}</td>
+                <td data-label="Parcial 2" class="mono pequeno">${fila.notas.parcial_2 ?? '—'}</td>
+                <td data-label="Parcial 3" class="mono pequeno">${fila.notas.parcial_3 ?? '—'}</td>
+                <td data-label="Final" class="mono pequeno">${fila.final ?? '—'}</td>
+                <td data-label="Estado">
+                  ${
+                    fila.aprobado === null
+                      ? '<span class="pastilla pastilla--neutro">Sin nota</span>'
+                      : fila.aprobado
+                        ? '<span class="pastilla pastilla--exito">Aprobado</span>'
+                        : '<span class="pastilla pastilla--error">Reprobado</span>'
+                  }
+                </td>
               </tr>`,
               )
               .join('')}
@@ -771,7 +826,7 @@ async function panelExpediente(alumno, esAdmin) {
   const constancias = await constanciasDeAlumno(alumno.id);
 
   return `
-    <div style="padding:24px">
+    <div class="pestanas__panel">
       <div class="fila--separada mb-4">
         <div>
           <h3 class="seccion__titulo">Documentos oficiales emitidos</h3>
@@ -782,17 +837,17 @@ async function panelExpediente(alumno, esAdmin) {
       <div id="lista-expediente">
         ${
           constancias.length
-            ? `<div class="tabla-envoltura"><table class="tabla">
-                <thead><tr><th>Folio</th><th>Tipo</th><th>Emitido</th><th class="tabla__acciones"></th></tr></thead>
+            ? `<div class="tabla-envoltura"><table class="tabla tabla--apilable">
+                <thead><tr><th scope="col">Folio</th><th scope="col">Tipo</th><th scope="col">Emitido</th><th scope="col" class="tabla__acciones"></th></tr></thead>
                 <tbody>
                   ${constancias
                     .map(
                       (c) => `
                     <tr>
-                      <td><span class="folio">${escapeHTML(c.folio)}</span></td>
-                      <td class="pequeno">${escapeHTML(TIPOS_DOCUMENTO[c.tipo] ?? c.tipo)}</td>
-                      <td class="pequeno tenue">${escapeHTML(formatoFecha(c.fecha_emision))}</td>
-                      <td class="tabla__acciones">
+                      <td data-label="Folio"><span class="folio">${escapeHTML(c.folio)}</span></td>
+                      <td data-label="Tipo" class="pequeno">${escapeHTML(TIPOS_DOCUMENTO[c.tipo] ?? c.tipo)}</td>
+                      <td data-label="Emitido" class="pequeno tenue">${escapeHTML(formatoFecha(c.fecha_emision))}</td>
+                      <td data-label="" class="tabla__acciones">
                         ${c.path ? `<button class="btn btn--sm btn--borde" type="button" data-folio="${c.id}">Ver PDF</button>` : ''}
                       </td>
                     </tr>`,
@@ -800,7 +855,7 @@ async function panelExpediente(alumno, esAdmin) {
                     .join('')}
                 </tbody>
               </table></div>`
-            : `<div class="vacio" style="border:0">
+            : `<div class="vacio vacio--plano">
                 <h3 class="vacio__titulo">Sin documentos emitidos</h3>
                 <p class="vacio__texto">Genera la constancia de estudios o el comprobante de pago con un folio oficial.</p>
               </div>`
@@ -809,17 +864,14 @@ async function panelExpediente(alumno, esAdmin) {
     </div>`;
 }
 
-function conectarExpediente(alumno) {
-  const lista = document.querySelector('#lista-expediente');
+function conectarExpediente(alumno, esAdmin, raiz) {
+  const lista = raiz.querySelector('#lista-expediente');
   if (!lista) return;
 
   lista.querySelectorAll('[data-folio]').forEach((boton) => {
     boton.addEventListener('click', async () => {
       try {
-        const { listar } = await import('../services/db.js');
-        const { TABLAS } = await import('../config.js');
-        const { urlFirmada } = await import('../services/db.js');
-        const [documento] = await listar(TABLAS.constancias, { filtros: { id: boton.dataset.folio } });
+        const [documento] = await listarTabla(TABLAS.constancias, { filtros: { id: boton.dataset.folio } });
         if (!documento?.path) return;
         const url = await urlFirmada(documento.path);
         window.open(url, '_blank', 'noopener');
@@ -829,7 +881,7 @@ function conectarExpediente(alumno) {
     });
   });
 
-  document.querySelector('#btn-emitir')?.addEventListener('click', () => {
+  raiz.querySelector('#btn-emitir')?.addEventListener('click', () => {
     import('./documentos.js').then(({ abrirEmision }) => abrirEmision(alumno));
   });
 }

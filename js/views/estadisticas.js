@@ -58,8 +58,8 @@ export async function renderEstadisticas(contenido) {
           <p class="pagina__sub">Ingresos, matrícula y cartera del ciclo ${escapeHTML(estado.config?.ciclo_activo || anio)}.</p>
         </div>
         <div class="pagina__acciones">
-          <button class="btn btn--borde" type="button" id="btn-csv">${ICONO.descargar} Alumnos (CSV)</button>
-          <button class="btn btn--borde" type="button" id="btn-pdf">${ICONO.descargar} Ingresos (PDF)</button>
+          <button class="btn btn--borde" type="button" id="btn-csv">${ICONO.descargar} Exportar alumnos (CSV)</button>
+          <button class="btn btn--borde" type="button" id="btn-pdf">${ICONO.descargar} Exportar ingresos (PDF)</button>
         </div>
       </div>
 
@@ -121,22 +121,23 @@ export async function renderEstadisticas(contenido) {
       <section class="tarjeta">
         <div class="tarjeta__cabecera">
           <h2 class="tarjeta__titulo">Detalle por mes</h2>
+          <span class="pequeno tenue">${anio}</span>
         </div>
         <div class="tarjeta__cuerpo tarjeta__cuerpo--liso">
           <div class="tabla-envoltura">
-            <table class="tabla">
+            <table class="tabla tabla--apilable">
               <thead>
-                <tr><th>Mes</th><th class="tabla__num">Alumnos con pago</th><th class="tabla__num">Recaudado</th><th class="tabla__num">Pendiente</th></tr>
+                <tr><th scope="col">Mes</th><th scope="col" class="tabla__num">Alumnos con pago</th><th scope="col" class="tabla__num">Recaudado</th><th scope="col" class="tabla__num">Pendiente</th></tr>
               </thead>
               <tbody>
                 ${meses
                   .map(
                     (m) => `
                   <tr>
-                    <td>${escapeHTML(nombreMesCorto(m.mes))}</td>
-                    <td class="tabla__num mono">${m.pagado}</td>
-                    <td class="tabla__num mono">${dinero(m.recaudado)}</td>
-                    <td class="tabla__num mono">${dinero(m.pendiente)}</td>
+                    <td data-label="Mes">${escapeHTML(nombreMesCorto(m.mes))}</td>
+                    <td data-label="Con pago" class="tabla__num mono">${m.pagado}</td>
+                    <td data-label="Recaudado" class="tabla__num mono">${dinero(m.recaudado)}</td>
+                    <td data-label="Pendiente" class="tabla__num mono">${dinero(m.pendiente)}</td>
                   </tr>`,
                   )
                   .join('')}

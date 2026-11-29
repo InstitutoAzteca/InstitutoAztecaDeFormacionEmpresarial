@@ -1,7 +1,7 @@
 // views/login.js — acceso a la plataforma y arranque de la cuenta administradora.
 
 import { entrar, estadoPlataforma, crearAdministradorInicial } from '../services/auth.js';
-import { aviso, abrirModal, escapeHTML } from '../utils/ui.js';
+import { aviso, abrirModal, escapeHTML, botonCargando, ICONO } from '../utils/ui.js';
 
 export function montarLogin({ alEntrar }) {
   const form = document.getElementById('login-form');
@@ -11,6 +11,7 @@ export function montarLogin({ alEntrar }) {
   const boton = document.getElementById('login-enviar');
   const btnVer = document.getElementById('login-ver');
   const btnBootstrap = document.getElementById('btn-bootstrap');
+  const bloqueArranque = document.getElementById('login-arranque');
 
   const mostrarError = (mensaje) => {
     error.textContent = mensaje;
@@ -28,40 +29,46 @@ export function montarLogin({ alEntrar }) {
 
     if (!usuario || !password) {
       mostrarError('Escribe tu usuario y tu contraseña.');
+      if (!usuario) inputUsuario.focus();
+      else inputPassword.focus();
       return;
     }
 
-    boton.disabled = true;
-    boton.textContent = 'Entrando…';
+    botonCargando(boton, true);
 
     try {
       const cuenta = await entrar(usuario, password);
       await alEntrar(cuenta);
     } catch (errorEntrada) {
       mostrarError(errorEntrada.message);
+      inputUsuario.focus();
     } finally {
-      boton.disabled = false;
-      boton.textContent = 'Entrar';
+      botonCargando(boton, false);
     }
   });
 
   btnVer?.addEventListener('click', () => {
     const visible = inputPassword.type === 'text';
     inputPassword.type = visible ? 'password' : 'text';
+    btnVer.setAttribute('aria-pressed', String(!visible));
     btnVer.setAttribute('aria-label', visible ? 'Mostrar contraseña' : 'Ocultar contraseña');
+    btnVer.setAttribute('title', visible ? 'Mostrar contraseña' : 'Ocultar contraseña');
+    btnVer.innerHTML = visible ? ICONO.ver : ICONO.ocultar;
+    inputPassword.focus();
   });
+  if (btnVer) btnVer.innerHTML = ICONO.ver;
 
   // ¿La plataforma todavía no tiene administrador?
   (async () => {
     try {
       const info = await estadoPlataforma();
       if (info.requiereBootstrap) {
-        btnBootstrap?.removeAttribute('hidden');
+        bloqueArranque?.removeAttribute('hidden');
         document.getElementById('login-titulo').textContent = 'Primer acceso';
         document.getElementById('login-subtitulo').textContent =
           'Crea la cuenta de administrador que gestionará la plataforma.';
       } else {
-        btnBootstrap?.setAttribute('hidden', '');
+        bloqueArranque?.setAttribute('hidden', '');
       }
     } catch {
       /* si no se puede leer el estado, se mantiene el acceso normal */

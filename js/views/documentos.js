@@ -3,12 +3,12 @@
 import { ROL, TABLAS, TIPOS_DOCUMENTO } from '../config.js';
 import { estado } from '../state.js';
 import { listarAlumnos } from '../services/alumnos.js';
-import { listar } from '../services/db.js';
+import { listar, urlFirmada } from '../services/db.js';
 import { emitirDocumento } from '../services/constancias.js';
 import { calificacionesDeAlumno } from '../services/calificaciones.js';
 import { pagosDeAlumno } from '../services/pagos.js';
-import { escapeHTML, aviso, abrirModal, ICONO, descargar } from '../utils/ui.js';
-import { fechaLarga, formatoFecha, dinero } from '../utils/dates.js';
+import { escapeHTML, aviso, abrirModal, ICONO, descargar, botonCargando, enfocarError, normalizar, retrasar } from '../utils/ui.js';
+import { formatoFecha, dinero } from '../utils/dates.js';
 
 export async function renderDocumentos(contenido, { rol }) {
   const esAdmin = rol === ROL.ADMIN;
@@ -20,6 +20,7 @@ export async function renderDocumentos(contenido, { rol }) {
 
   const porAlumno = new Map(alumnos.map((a) => [a.id, a]));
   let filtroTipo = '';
+  let busqueda = '';
 
   contenido.innerHTML = `
     <div class="pagina">
@@ -38,53 +39,77 @@ export async function renderDocumentos(contenido, { rol }) {
         }
       </div>
 
-      <section class="tarjeta">
-        <div class="tarjeta__cabecera">
-          <div class="filtros crece">
-            <select class="select" id="filtro-tipo" aria-label="Tipo de documento">
-              <option value="">Todos los tipos</option>
-              ${Object.entries(TIPOS_DOCUMENTO)
-                .map(([valor, etiqueta]) => `<option value="${valor}">${escapeHTML(etiqueta)}</option>`)
-                .join('')}
-            </select>
-          </div>
-          <span class="pequeno tenue nowrap" id="conteo-documentos"></span>
+      <div class="barra-filtros">
+        <div class="buscador">
+          <span class="buscador__lupa">${ICONO.buscar}</span>
+          <input class="input" type="search" id="filtro-busqueda" placeholder="Buscar por folio o alumno" aria-label="Buscar documentos" />
         </div>
+        <select class="select" id="filtro-tipo" aria-label="Tipo de documento">
+          <option value="">Todos los tipos</option>
+          ${Object.entries(TIPOS_DOCUMENTO)
+            .map(([valor, etiqueta]) => `<option value="${valor}">${escapeHTML(etiqueta)}</option>`)
+            .join('')}
+        </select>
+        <span class="pequeno tenue nowrap conteo" id="conteo-documentos" aria-live="polite"></span>
+      </div>
+
+      <section class="tarjeta">
         <div class="tarjeta__cuerpo tarjeta__cuerpo--liso" id="lista-documentos">
-          <div class="cargando"><span class="cargando__giro"></span></div>
+          <div class="cargando cargando--fila"><span></span><span></span></div>
         </div>
       </section>
     </div>`;
 
   const selTipo = contenido.querySelector('#filtro-tipo');
+  const buscador = contenido.querySelector('#filtro-busqueda');
   const lista = contenido.querySelector('#lista-documentos');
   const conteo = contenido.querySelector('#conteo-documentos');
 
   const pintar = () => {
-    const filtrados = documentos.filter((d) => !filtroTipo || d.tipo === filtroTipo);
+    const termino = normalizar(busqueda);
+    const filtrados = documentos.filter((doc) => {
+      if (filtroTipo && doc.tipo !== filtroTipo) return false;
+      if (!termino) return true;
+      const alumno = porAlumno.get(doc.alumno_id);
+      const nombre = alumno ? [alumno.nombre, alumno.apellidos].filter(Boolean).join(' ') : '';
+      return normalizar(`${doc.folio} ${nombre} ${alumno?.codigo ?? ''}`).includes(termino);
+    });
     conteo.textContent = `${filtrados.length} documento(s)`;
 
     if (!filtrados.length) {
+      const hayFiltros = filtroTipo || busqueda.trim();
       lista.innerHTML = `
-        <div class="vacio" style="border:0">
-          <h3 class="vacio__titulo">Sin documentos emitidos</h3>
-          <p class="vacio__texto">Emite la primera constancia para empezar el archivo institucional.</p>
+        <div class="vacio vacio--plano">
+          <h3 class="vacio__titulo">${hayFiltros ? 'Sin resultados' : 'Sin documentos emitidos'}</h3>
+          <p class="vacio__texto">${
+            hayFiltros
+              ? 'Ajusta los filtros para ver otros documentos.'
+              : 'Emite la primera constancia para empezar el archivo institucional.'
+          }</p>
+          ${
+            !hayFiltros && esAdmin
+              ? '<div class="vacio__accion"><button class="btn btn--primario" type="button" id="btn-primera-emision">Emitir la primera constancia</button></div>'
+              : ''
+          }
         </div>`;
+      lista.querySelector('#btn-primera-emision')?.addEventListener('click', () => {
+        abrirEmision(null, alumnos, pintar);
+      });
       return;
     }
 
     lista.innerHTML = `
       <div class="tabla-envoltura">
-        <table class="tabla">
-          <thead><tr><th>Folio</th><th>Alumno</th><th>Tipo</th><th>Emitido</th><th class="tabla__acciones"></th></tr></thead>
+        <table class="tabla tabla--apilable">
+          <thead><tr><th scope="col">Folio</th><th scope="col">Alumno</th><th scope="col">Tipo</th><th scope="col">Emitido</th><th scope="col" class="tabla__acciones"></th></tr></thead>
           <tbody>
             ${filtrados
               .map((doc) => {
                 const alumno = porAlumno.get(doc.alumno_id);
                 return `
                 <tr>
-                  <td><span class="folio">${escapeHTML(doc.folio)}</span></td>
-                  <td>
+                  <td data-label="Folio"><span class="folio">${escapeHTML(doc.folio)}</span></td>
+                  <td data-label="Alumno">
                     <div class="celda-principal">
                       <span class="celda-principal__titulo">${escapeHTML(
                         alumno ? [alumno.nombre, alumno.apellidos].filter(Boolean).join(' ') : 'Alumno dado de baja',
@@ -92,10 +117,15 @@ export async function renderDocumentos(contenido, { rol }) {
                       <span class="celda-principal__meta">${escapeHTML(alumno?.codigo ?? '')}</span>
                     </div>
                   </td>
-                  <td class="pequeno">${escapeHTML(TIPOS_DOCUMENTO[doc.tipo] ?? doc.tipo)}</td>
-                  <td class="pequeno tenue">${escapeHTML(formatoFecha(doc.fecha_emision))}</td>
-                  <td class="tabla__acciones">
-                    ${doc.path ? `<button class="btn btn--sm btn--borde" type="button" data-ver="${doc.id}">Ver PDF</button>` : ''}
+                  <td data-label="Tipo" class="pequeno">${escapeHTML(TIPOS_DOCUMENTO[doc.tipo] ?? doc.tipo)}</td>
+                  <td data-label="Emitido" class="pequeno tenue">${escapeHTML(formatoFecha(doc.fecha_emision))}</td>
+                  <td data-label="" class="tabla__acciones">
+                    ${
+                      doc.path
+                        ? `<button class="btn btn--sm btn--borde" type="button" data-ver="${doc.id}">Ver PDF</button>
+                           <button class="btn btn--sm btn--fantasma btn--icono" type="button" data-descargar="${doc.id}" aria-label="Descargar ${escapeHTML(doc.folio)}" title="Descargar">${ICONO.descargar}</button>`
+                        : ''
+                    }
                   </td>
                 </tr>`;
               })
@@ -107,9 +137,26 @@ export async function renderDocumentos(contenido, { rol }) {
     lista.querySelectorAll('[data-ver]').forEach((boton) => {
       boton.addEventListener('click', async () => {
         const doc = documentos.find((d) => d.id === boton.dataset.ver);
-        const { urlFirmada } = await import('../services/db.js');
-        const url = await urlFirmada(doc.path);
-        window.open(url, '_blank', 'noopener');
+        try {
+          const url = await urlFirmada(doc.path);
+          window.open(url, '_blank', 'noopener');
+        } catch (error) {
+          aviso(error.message || 'No se pudo abrir el documento.', 'error');
+        }
+      });
+    });
+
+    lista.querySelectorAll('[data-descargar]').forEach((boton) => {
+      boton.addEventListener('click', async () => {
+        const doc = documentos.find((d) => d.id === boton.dataset.descargar);
+        try {
+          const url = await urlFirmada(doc.path);
+          const respuesta = await fetch(url);
+          const blob = await respuesta.blob();
+          descargar(blob, `${doc.folio}.pdf`);
+        } catch (error) {
+          aviso(error.message || 'No se pudo descargar el documento.', 'error');
+        }
       });
     });
   };
@@ -118,6 +165,7 @@ export async function renderDocumentos(contenido, { rol }) {
     filtroTipo = selTipo.value;
     pintar();
   });
+  buscador.addEventListener('input', retrasar(pintar, 200));
 
   contenido.querySelector('#btn-emitir-nuevo')?.addEventListener('click', () => {
     abrirEmision(null, alumnos, pintar);
@@ -174,7 +222,7 @@ export function abrirEmision(alumno = null, alumnos = null, alTerminar = null) {
         <p class="alerta alerta--info">
           El texto del documento sale de la plantilla editada en Configuración. Revísala antes de emitir.
         </p>
-        <p class="alerta alerta--error" id="em-error" hidden></p>
+        <p class="alerta alerta--error" id="em-error" role="alert" hidden></p>
       </form>`,
     pie: `
       <button class="btn btn--borde" type="button" data-cerrar>Cancelar</button>
@@ -185,6 +233,7 @@ export function abrirEmision(alumno = null, alumnos = null, alTerminar = null) {
 
   const form = modal.panel.querySelector('#form-emision');
   const error = modal.panel.querySelector('#em-error');
+  const boton = modal.panel.querySelector('[type="submit"]');
   const selTipo = form.querySelector('#em-tipo');
   const selPago = form.querySelector('#em-pago');
   const wrapPago = form.querySelector('#em-pago-wrap');
@@ -243,9 +292,7 @@ export function abrirEmision(alumno = null, alumnos = null, alTerminar = null) {
     evento.preventDefault();
     error.setAttribute('hidden', '');
 
-    const boton = modal.panel.querySelector('[type="submit"]');
-    boton.disabled = true;
-    boton.textContent = 'Generando…';
+    botonCargando(boton, true);
 
     try {
       const encontrado = await resolverAlumno();
@@ -274,8 +321,8 @@ export function abrirEmision(alumno = null, alumnos = null, alTerminar = null) {
     } catch (errorEmision) {
       error.textContent = errorEmision.message || 'No se pudo generar el documento.';
       error.removeAttribute('hidden');
-      boton.disabled = false;
-      boton.textContent = 'Generar documento';
+      botonCargando(boton, false);
+      enfocarError(form);
     }
   });
 }

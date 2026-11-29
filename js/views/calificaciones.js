@@ -21,11 +21,17 @@ export async function renderCalificaciones(contenido, { rol }) {
           <div>
             <p class="antetitulo">Académico</p>
             <h1 class="pagina__titulo">Calificaciones</h1>
+            <p class="pagina__sub">Captura por grupo, materia y periodo.</p>
           </div>
         </div>
         <div class="vacio">
           <h2 class="vacio__titulo">Aún no hay grupos</h2>
           <p class="vacio__texto">El administrador debe registrar los grupos del ciclo para poder capturar calificaciones.</p>
+          ${
+            esAdmin
+              ? '<div class="vacio__accion"><a class="btn btn--primario" href="#/configuracion">Registrar grupos</a></div>'
+              : ''
+          }
         </div>
       </div>`;
     return;
@@ -44,37 +50,37 @@ export async function renderCalificaciones(contenido, { rol }) {
         <div class="pagina__acciones">
           ${
             esAdmin
-              ? `<button class="btn btn--borde" type="button" id="btn-grupos">${ICONO.ajustes} Administrar grupos</button>`
+              ? `<button class="btn btn--borde" type="button" id="btn-grupos">${ICONO.ajustes} Configurar grupos</button>`
               : ''
           }
         </div>
       </div>
 
+      <div class="barra-filtros">
+        <select class="select" id="sel-grupo" aria-label="Grupo">
+          ${grupos
+            .map(
+              (g) =>
+                `<option value="${g.id}">${escapeHTML(g.nombre)} · ${escapeHTML(
+                  niveles.find((n) => n.id === g.nivel_id)?.nombre ?? '',
+                )}${g.ciclo ? ` · ${escapeHTML(g.ciclo)}` : ''}</option>`,
+            )
+            .join('')}
+        </select>
+        <input class="input input--materia" id="sel-materia" list="lista-materias" placeholder="Materia" aria-label="Materia" />
+        <datalist id="lista-materias">
+          ${materias.map((m) => `<option value="${escapeHTML(m)}"></option>`).join('')}
+        </datalist>
+        <select class="select" id="sel-periodo" aria-label="Periodo">
+          ${PERIODOS.map((p) => `<option value="${p.valor}">${p.etiqueta}</option>`).join('')}
+        </select>
+        <span class="pequeno tenue nowrap conteo" id="resumen-captura" aria-live="polite"></span>
+        <span class="pequeno tenue nowrap" id="estado-guardado" aria-live="polite"></span>
+      </div>
+
       <section class="tarjeta">
-        <div class="tarjeta__cabecera">
-          <div class="filtros crece">
-            <select class="select" id="sel-grupo" aria-label="Grupo">
-              ${grupos
-                .map(
-                  (g) =>
-                    `<option value="${g.id}">${escapeHTML(g.nombre)} · ${escapeHTML(
-                      niveles.find((n) => n.id === g.nivel_id)?.nombre ?? '',
-                    )}${g.ciclo ? ` · ${escapeHTML(g.ciclo)}` : ''}</option>`,
-                )
-                .join('')}
-            </select>
-            <input class="input" id="sel-materia" list="lista-materias" placeholder="Materia" aria-label="Materia" style="min-width:200px" />
-            <datalist id="lista-materias">
-              ${materias.map((m) => `<option value="${escapeHTML(m)}"></option>`).join('')}
-            </datalist>
-            <select class="select" id="sel-periodo" aria-label="Periodo">
-              ${PERIODOS.map((p) => `<option value="${p.valor}">${p.etiqueta}</option>`).join('')}
-            </select>
-          </div>
-          <span class="pequeno tenue nowrap" id="resumen-captura"></span>
-        </div>
         <div class="tarjeta__cuerpo tarjeta__cuerpo--liso" id="tabla-calificaciones">
-          <div class="cargando"><span class="cargando__giro"></span></div>
+          <div class="cargando cargando--fila"><span></span><span></span></div>
         </div>
       </section>
     </div>`;
@@ -84,6 +90,16 @@ export async function renderCalificaciones(contenido, { rol }) {
   const selPeriodo = contenido.querySelector('#sel-periodo');
   const tabla = contenido.querySelector('#tabla-calificaciones');
   const resumen = contenido.querySelector('#resumen-captura');
+  const estadoGuardado = contenido.querySelector('#estado-guardado');
+
+  const avisarGuardado = (texto) => {
+    estadoGuardado.textContent = texto;
+    if (texto === 'Guardado') {
+      setTimeout(() => {
+        if (estadoGuardado.textContent === 'Guardado') estadoGuardado.textContent = '';
+      }, 2200);
+    }
+  };
 
   const pintar = async () => {
     seleccion.grupoId = selGrupo.value;
@@ -92,7 +108,7 @@ export async function renderCalificaciones(contenido, { rol }) {
 
     if (!seleccion.materia) {
       tabla.innerHTML = `
-        <div class="vacio" style="border:0">
+        <div class="vacio vacio--plano">
           <h3 class="vacio__titulo">Elige una materia</h3>
           <p class="vacio__texto">Escribe o selecciona la materia para capturar las calificaciones del grupo.</p>
         </div>`;
@@ -113,7 +129,7 @@ export async function renderCalificaciones(contenido, { rol }) {
 
     if (!alumnos.length) {
       tabla.innerHTML = `
-        <div class="vacio" style="border:0">
+        <div class="vacio vacio--plano">
           <h3 class="vacio__titulo">El grupo no tiene alumnos</h3>
           <p class="vacio__texto">Asigna alumnos a este grupo desde su expediente.</p>
         </div>`;
@@ -122,12 +138,12 @@ export async function renderCalificaciones(contenido, { rol }) {
 
     tabla.innerHTML = `
       <div class="tabla-envoltura">
-        <table class="tabla">
+        <table class="tabla tabla--matriz">
           <thead>
             <tr>
-              <th style="min-width:240px">Alumno</th>
-              ${PERIODOS.map((p) => `<th class="tabla__num">${p.etiqueta}</th>`).join('')}
-              <th class="tabla__num">Final</th>
+              <th scope="col" class="matriz__alumno">Alumno</th>
+              ${PERIODOS.map((p) => `<th scope="col" class="tabla__num">${p.etiqueta}</th>`).join('')}
+              <th scope="col" class="tabla__num">Final</th>
             </tr>
           </thead>
           <tbody>
@@ -152,7 +168,7 @@ export async function renderCalificaciones(contenido, { rol }) {
 
                 return `
                   <tr>
-                    <td>
+                    <td class="matriz__alumno">
                       <div class="celda-principal">
                         <span class="celda-principal__titulo">${escapeHTML([alumno.nombre, alumno.apellidos].filter(Boolean).join(' '))}</span>
                         <span class="celda-principal__meta">${escapeHTML(alumno.codigo)}</span>
@@ -173,10 +189,13 @@ export async function renderCalificaciones(contenido, { rol }) {
       const valor = input.value === '' ? null : Number(input.value);
 
       if (valor !== null && (Number.isNaN(valor) || valor < 0 || valor > 10)) {
+        input.setAttribute('aria-invalid', 'true');
         aviso('La calificación debe estar entre 0 y 10', 'error');
         input.value = '';
         return;
       }
+      input.removeAttribute('aria-invalid');
+      avisarGuardado('Guardando…');
 
       try {
         await guardarCalificacion({
@@ -196,7 +215,9 @@ export async function renderCalificaciones(contenido, { rol }) {
         const media = promedio(notas);
         const celdaFinal = fila.querySelector(`[data-final="${alumnoId}"]`);
         if (celdaFinal) celdaFinal.textContent = media ?? '—';
+        avisarGuardado('Guardado');
       } catch (error) {
+        avisarGuardado('');
         aviso(error.message || 'No se pudo guardar la calificación', 'error');
       }
     }, 550);

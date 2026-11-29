@@ -5,8 +5,11 @@ import { listarAlumnos, crearAlumno, actualizarAlumno, generarCodigo } from '../
 import { listar } from '../services/db.js';
 import { subirDocumento, tamanoLegible } from '../services/documentos.js';
 import { estado } from '../state.js';
-import { escapeHTML, aviso, abrirModal, confirmar, normalizar, retrasar, ICONO } from '../utils/ui.js';
-import { formatoFecha } from '../utils/dates.js';
+import {
+  escapeHTML, aviso, abrirModal, confirmar, normalizar, retrasar, ICONO,
+  abrirMenu, botonCargando, enfocarError, copiar,
+} from '../utils/ui.js';
+import { dinero, formatoFecha, enlaceWhatsApp } from '../utils/dates.js';
 import { renderFicha } from './ficha.js';
 
 export async function renderAlumnos(contenido, { parametro, rol }) {
@@ -18,8 +21,6 @@ export async function renderAlumnos(contenido, { parametro, rol }) {
   const esAdmin = rol === ROL.ADMIN;
   const niveles = await listar(TABLAS.niveles, { orden: { columna: 'orden', asc: true } });
   const grupos = await listar(TABLAS.grupos, { orden: { columna: 'nombre', asc: true } });
-
-  const filtros = { busqueda: '', nivelId: '', estado: 'activo' };
 
   contenido.innerHTML = `
     <div class="pagina">
@@ -38,27 +39,26 @@ export async function renderAlumnos(contenido, { parametro, rol }) {
         }
       </div>
 
-      <section class="tarjeta">
-        <div class="tarjeta__cabecera">
-          <div class="filtros crece">
-            <div class="buscador">
-              <span class="buscador__lupa">${ICONO.buscar}</span>
-              <input class="input" type="search" id="filtro-busqueda" placeholder="Buscar por nombre, matrícula o CURP" aria-label="Buscar alumnos" />
-            </div>
-            <select class="select" id="filtro-nivel" aria-label="Filtrar por nivel">
-              <option value="">Todos los niveles</option>
-              ${niveles.map((n) => `<option value="${n.id}">${escapeHTML(n.nombre)}</option>`).join('')}
-            </select>
-            <select class="select" id="filtro-estado" aria-label="Filtrar por estado">
-              <option value="activo">Activos</option>
-              <option value="baja">Bajas</option>
-              <option value="">Todos</option>
-            </select>
-          </div>
-          <span class="pequeno tenue nowrap" id="conteo-alumnos"></span>
+      <div class="barra-filtros">
+        <div class="buscador">
+          <span class="buscador__lupa">${ICONO.buscar}</span>
+          <input class="input" type="search" id="filtro-busqueda" placeholder="Buscar por nombre, matrícula o CURP" aria-label="Buscar alumnos" />
         </div>
+        <select class="select" id="filtro-nivel" aria-label="Filtrar por nivel">
+          <option value="">Todos los niveles</option>
+          ${niveles.map((n) => `<option value="${n.id}">${escapeHTML(n.nombre)}</option>`).join('')}
+        </select>
+        <select class="select" id="filtro-estado" aria-label="Filtrar por estado">
+          <option value="activo">Activos</option>
+          <option value="baja">Bajas</option>
+          <option value="">Todos</option>
+        </select>
+        <span class="pequeno tenue nowrap conteo" id="conteo-alumnos" aria-live="polite"></span>
+      </div>
+
+      <section class="tarjeta">
         <div class="tarjeta__cuerpo tarjeta__cuerpo--liso" id="tabla-alumnos">
-          <div class="cargando"><span class="cargando__giro"></span></div>
+          <div class="cargando cargando--fila"><span></span><span></span><span></span><span></span></div>
         </div>
       </section>
     </div>`;
@@ -79,26 +79,45 @@ export async function renderAlumnos(contenido, { parametro, rol }) {
     conteo.textContent = `${alumnos.length} alumno(s)`;
 
     if (!alumnos.length) {
-      tabla.innerHTML = `
-        <div class="vacio" style="border:0">
-          <h3 class="vacio__titulo">Sin resultados</h3>
-          <p class="vacio__texto">Ajusta los filtros o registra un alumno nuevo para comenzar.</p>
-        </div>`;
+      const hayFiltros = buscador.value.trim() || selNivel.value || selEstado.value !== 'activo';
+      tabla.innerHTML = hayFiltros
+        ? `<div class="vacio vacio--plano">
+             <h3 class="vacio__titulo">Sin resultados</h3>
+             <p class="vacio__texto">Ajusta los filtros para ver otros alumnos.</p>
+             <div class="vacio__accion"><button class="btn btn--borde" type="button" id="btn-limpiar-filtros">Quitar filtros</button></div>
+           </div>`
+        : `<div class="vacio vacio--plano">
+             <h3 class="vacio__titulo">Aún no hay alumnos</h3>
+             <p class="vacio__texto">Registra al primer alumno para empezar a llevar su expediente, sus pagos y sus calificaciones.</p>
+             ${
+               esAdmin
+                 ? '<div class="vacio__accion"><button class="btn btn--primario" type="button" id="btn-primero-alumno">Registrar el primer alumno</button></div>'
+                 : ''
+             }
+           </div>`;
+      tabla.querySelector('#btn-primero-alumno')?.addEventListener('click', () => {
+        abrirFormularioAlumno({ niveles, grupos, alGuardar: pintar });
+      });
+      tabla.querySelector('#btn-limpiar-filtros')?.addEventListener('click', () => {
+        buscador.value = '';
+        selNivel.value = '';
+        selEstado.value = 'activo';
+        pintar();
+      });
       return;
     }
 
     tabla.innerHTML = `
       <div class="tabla-envoltura">
-        <table class="tabla">
+        <table class="tabla tabla--apilable">
           <thead>
             <tr>
-              <th>Alumno</th>
-              <th>Nivel</th>
-              <th>Grupo</th>
-              <th>Ciclo</th>
-              <th>Contacto</th>
-              <th>Estado</th>
-              <th class="tabla__acciones"></th>
+              <th scope="col">Alumno</th>
+              <th scope="col">Nivel</th>
+              <th scope="col">Grupo</th>
+              <th scope="col">Contacto</th>
+              <th scope="col">Estado</th>
+              <th scope="col" class="tabla__acciones"><span class="visualmente-oculto">Acciones</span></th>
             </tr>
           </thead>
           <tbody>
@@ -106,20 +125,19 @@ export async function renderAlumnos(contenido, { parametro, rol }) {
               .map(
                 (alumno) => `
               <tr>
-                <td>
+                <td data-label="Alumno">
                   <div class="celda-principal">
                     <span class="celda-principal__titulo">${escapeHTML([alumno.nombre, alumno.apellidos].filter(Boolean).join(' '))}</span>
                     <span class="celda-principal__meta">${escapeHTML(alumno.codigo)}${alumno.curp ? ` · ${escapeHTML(alumno.curp)}` : ''}</span>
                   </div>
                 </td>
-                <td>${escapeHTML(alumno.nivel?.nombre ?? '—')}</td>
-                <td>${escapeHTML(alumno.grupo?.nombre ?? '—')}</td>
-                <td class="mono pequeno">${escapeHTML(alumno.ciclo || '—')}</td>
-                <td class="pequeno">
+                <td data-label="Nivel">${escapeHTML(alumno.nivel?.nombre ?? '—')}</td>
+                <td data-label="Grupo">${escapeHTML(alumno.grupo?.nombre ?? '—')}</td>
+                <td data-label="Contacto" class="pequeno">
                   ${alumno.telefono ? escapeHTML(alumno.telefono) : '—'}
                   ${alumno.email ? `<br><span class="tenue">${escapeHTML(alumno.email)}</span>` : ''}
                 </td>
-                <td>
+                <td data-label="Estado">
                   ${
                     alumno.estado === 'baja'
                       ? '<span class="pastilla pastilla--error">Baja</span>'
@@ -128,8 +146,11 @@ export async function renderAlumnos(contenido, { parametro, rol }) {
                         : '<span class="pastilla pastilla--exito">Activo</span>'
                   }
                 </td>
-                <td class="tabla__acciones">
-                  <a class="btn btn--sm btn--borde" href="#/alumnos/${alumno.id}">Ver expediente</a>
+                <td data-label="" class="tabla__acciones">
+                  <div class="fila fila--separada">
+                    <a class="btn btn--sm btn--borde" href="#/alumnos/${alumno.id}">Ver expediente</a>
+                    <button class="btn btn--sm btn--fantasma btn--icono" type="button" data-menu-alumno="${alumno.id}" aria-haspopup="menu" aria-expanded="false" aria-label="Más acciones para ${escapeHTML(alumno.nombre)}" title="Más acciones">${ICONO.mas}</button>
+                  </div>
                 </td>
               </tr>`,
               )
@@ -137,6 +158,24 @@ export async function renderAlumnos(contenido, { parametro, rol }) {
           </tbody>
         </table>
       </div>`;
+
+    tabla.querySelectorAll('[data-menu-alumno]').forEach((boton) => {
+      boton.addEventListener('click', () => {
+        const alumno = alumnos.find((a) => a.id === boton.dataset.menuAlumno);
+        if (!alumno) return;
+        const nombre = [alumno.nombre, alumno.apellidos].filter(Boolean).join(' ');
+        abrirMenu(boton, [
+          { etiqueta: 'Ver expediente', icono: ICONO.documento, accion: () => { window.location.hash = `#/alumnos/${alumno.id}`; } },
+          esAdmin ? { etiqueta: 'Editar datos', icono: ICONO.editar, accion: () => abrirFormularioAlumno({ niveles, grupos, alumno, alGuardar: pintar }) } : null,
+          alumno.telefono
+            ? { etiqueta: 'Recordar por WhatsApp', icono: ICONO.whatsapp, accion: () => window.open(enlaceWhatsApp(alumno.telefono), '_blank', 'noopener') }
+            : null,
+          alumno.telefono
+            ? { etiqueta: 'Copiar teléfono', icono: ICONO.copiar, accion: () => copiar(alumno.telefono, 'Teléfono copiado') }
+            : null,
+        ].filter(Boolean));
+      });
+    });
   };
 
   buscador.addEventListener('input', retrasar(pintar));
@@ -169,6 +208,7 @@ export async function abrirFormularioAlumno({ niveles, grupos, alumno = null, al
     tamano: 'ancho',
     cuerpo: `
       <form class="form" id="form-alumno" novalidate>
+        <div class="seccion__titulo">Identificación</div>
         <div class="rejilla">
           <div class="campo">
             <label class="etiqueta" for="al-nombre">Nombre(s) <span class="etiqueta__req">*</span></label>
@@ -191,6 +231,7 @@ export async function abrirFormularioAlumno({ niveles, grupos, alumno = null, al
           </div>
         </div>
 
+        <div class="seccion__titulo">Contacto</div>
         <div class="rejilla">
           <div class="campo">
             <label class="etiqueta" for="al-email">Correo electrónico</label>
@@ -198,10 +239,33 @@ export async function abrirFormularioAlumno({ niveles, grupos, alumno = null, al
           </div>
           <div class="campo">
             <label class="etiqueta" for="al-telefono">Teléfono</label>
-            <input class="input" id="al-telefono" name="telefono" value="${escapeHTML(alumno?.telefono ?? '')}" />
+            <input class="input" type="tel" id="al-telefono" name="telefono" value="${escapeHTML(alumno?.telefono ?? '')}" />
           </div>
         </div>
 
+        <div class="rejilla">
+          <div class="campo">
+            <label class="etiqueta" for="al-direccion">Domicilio</label>
+            <input class="input" id="al-direccion" name="direccion" value="${escapeHTML(alumno?.direccion ?? '')}" />
+          </div>
+          <div class="campo">
+            <label class="etiqueta" for="al-nacimiento">Fecha de nacimiento</label>
+            <input class="input" type="date" id="al-nacimiento" name="fecha_nacimiento" value="${escapeHTML(alumno?.fecha_nacimiento ?? '')}" />
+          </div>
+        </div>
+
+        <div class="rejilla">
+          <div class="campo">
+            <label class="etiqueta" for="al-tutor">Tutor o responsable</label>
+            <input class="input" id="al-tutor" name="tutor_nombre" value="${escapeHTML(alumno?.tutor_nombre ?? '')}" />
+          </div>
+          <div class="campo">
+            <label class="etiqueta" for="al-tutor-tel">Teléfono del tutor</label>
+            <input class="input" type="tel" id="al-tutor-tel" name="tutor_telefono" value="${escapeHTML(alumno?.tutor_telefono ?? '')}" />
+          </div>
+        </div>
+
+        <div class="seccion__titulo">Académico</div>
         <div class="rejilla">
           <div class="campo">
             <label class="etiqueta" for="al-nivel">Nivel <span class="etiqueta__req">*</span></label>
@@ -210,7 +274,7 @@ export async function abrirFormularioAlumno({ niveles, grupos, alumno = null, al
               ${niveles
                 .map(
                   (n) =>
-                    `<option value="${n.id}" ${alumno?.nivel_id === n.id ? 'selected' : ''}>${escapeHTML(n.nombre)} — ${dineroLocal(n.mensualidad)}/mes</option>`,
+                    `<option value="${n.id}" ${alumno?.nivel_id === n.id ? 'selected' : ''}>${escapeHTML(n.nombre)} — ${dinero(n.mensualidad)}/mes</option>`,
                 )
                 .join('')}
             </select>
@@ -240,28 +304,6 @@ export async function abrirFormularioAlumno({ niveles, grupos, alumno = null, al
           </div>
         </div>
 
-        <div class="rejilla">
-          <div class="campo">
-            <label class="etiqueta" for="al-direccion">Domicilio</label>
-            <input class="input" id="al-direccion" name="direccion" value="${escapeHTML(alumno?.direccion ?? '')}" />
-          </div>
-          <div class="campo">
-            <label class="etiqueta" for="al-nacimiento">Fecha de nacimiento</label>
-            <input class="input" type="date" id="al-nacimiento" name="fecha_nacimiento" value="${escapeHTML(alumno?.fecha_nacimiento ?? '')}" />
-          </div>
-        </div>
-
-        <div class="rejilla">
-          <div class="campo">
-            <label class="etiqueta" for="al-tutor">Tutor o responsable</label>
-            <input class="input" id="al-tutor" name="tutor_nombre" value="${escapeHTML(alumno?.tutor_nombre ?? '')}" />
-          </div>
-          <div class="campo">
-            <label class="etiqueta" for="al-tutor-tel">Teléfono del tutor</label>
-            <input class="input" id="al-tutor-tel" name="tutor_telefono" value="${escapeHTML(alumno?.tutor_telefono ?? '')}" />
-          </div>
-        </div>
-
         <div class="campo">
           <label class="etiqueta" for="al-obs">Observaciones</label>
           <textarea class="textarea" id="al-obs" name="observaciones">${escapeHTML(alumno?.observaciones ?? '')}</textarea>
@@ -269,7 +311,7 @@ export async function abrirFormularioAlumno({ niveles, grupos, alumno = null, al
 
         <label class="check">
           <input type="checkbox" name="becado" ${alumno?.becado ? 'checked' : ''} />
-          <span class="check__texto">Alumno becado (las mensualidades se registran como becado).</span>
+          <span class="check__texto">Alumno becado (sus mensualidades se registran como becado y no generan adeudo).</span>
         </label>
 
         ${
@@ -292,7 +334,7 @@ export async function abrirFormularioAlumno({ niveles, grupos, alumno = null, al
                 <div class="expediente__acciones">
                   <label class="btn btn--sm btn--borde" for="doc-${doc.tipo}">${ICONO.adjuntar} Adjuntar</label>
                   <input type="file" id="doc-${doc.tipo}" data-doc="${doc.tipo}" accept="application/pdf,.pdf" hidden />
-                  <button class="btn btn--sm btn--fantasma btn--icono" type="button" data-quitar="${doc.tipo}" aria-label="Quitar ${escapeHTML(doc.etiqueta)}" hidden>${ICONO.borrar}</button>
+                  <button class="btn btn--sm btn--fantasma btn--icono" type="button" data-quitar="${doc.tipo}" aria-label="Quitar ${escapeHTML(doc.etiqueta)}" title="Quitar" hidden>${ICONO.borrar}</button>
                 </div>
               </div>`,
             ).join('')}
@@ -300,11 +342,11 @@ export async function abrirFormularioAlumno({ niveles, grupos, alumno = null, al
         </div>`
         }
 
-        <p class="alerta alerta--error" id="al-error" hidden></p>
+        <p class="alerta alerta--error" id="al-error" role="alert" hidden></p>
       </form>`,
     pie: `
       <button class="btn btn--borde" type="button" data-cerrar>Cancelar</button>
-      <button class="btn btn--primario" type="submit" form="form-alumno">${esEdicion ? 'Guardar cambios' : 'Registrar alumno'}</button>`,
+      <button class="btn btn--primario" type="submit" form="form-alumno">${esEdicion ? 'Guardar cambios' : 'Guardar alumno'}</button>`,
   });
 
   modal.panel.querySelector('[data-cerrar]').addEventListener('click', () => modal.close());
@@ -369,26 +411,30 @@ export async function abrirFormularioAlumno({ niveles, grupos, alumno = null, al
     const datos = Object.fromEntries(new FormData(form).entries());
     datos.becado = form.becado.checked;
 
-    if (!datos.nombre?.trim()) {
-      error.textContent = 'El nombre es obligatorio.';
+    const marcarError = (mensaje, campo) => {
+      error.textContent = mensaje;
       error.removeAttribute('hidden');
+      if (campo) {
+        campo.setAttribute('aria-invalid', 'true');
+        campo.focus();
+      }
+    };
+
+    if (!datos.nombre?.trim()) {
+      marcarError('El nombre es obligatorio.', form.nombre);
       return;
     }
     if (!datos.nivel_id) {
-      error.textContent = 'Selecciona el nivel del alumno.';
-      error.removeAttribute('hidden');
+      marcarError('Selecciona el nivel del alumno.', form.nivel_id);
       return;
     }
     if (datos.curp && datos.curp.length !== 18) {
-      error.textContent = 'El CURP debe tener 18 caracteres.';
-      error.removeAttribute('hidden');
+      marcarError('El CURP debe tener 18 caracteres.', form.curp);
       return;
     }
 
     const boton = modal.panel.querySelector('[type="submit"]');
-    const etiquetaBoton = boton.textContent;
-    boton.disabled = true;
-    boton.textContent = esEdicion ? 'Guardando…' : 'Registrando…';
+    botonCargando(boton, true);
 
     try {
       if (esEdicion) {
@@ -402,7 +448,6 @@ export async function abrirFormularioAlumno({ niveles, grupos, alumno = null, al
         const nuevo = await crearAlumno(datos, estado.perfil?.id ?? null);
 
         if (archivos.size) {
-          boton.textContent = 'Guardando documentos…';
           const fallidos = [];
           for (const [tipo, archivo] of archivos) {
             try {
@@ -422,12 +467,8 @@ export async function abrirFormularioAlumno({ niveles, grupos, alumno = null, al
     } catch (errorGuardado) {
       error.textContent = errorGuardado.message || 'No se pudo guardar el alumno.';
       error.removeAttribute('hidden');
-      boton.disabled = false;
-      boton.textContent = etiquetaBoton;
+      botonCargando(boton, false);
+      enfocarError(form);
     }
   });
-}
-
-function dineroLocal(valor) {
-  return `$${Number(valor ?? 0).toLocaleString('es-MX')}`;
 }

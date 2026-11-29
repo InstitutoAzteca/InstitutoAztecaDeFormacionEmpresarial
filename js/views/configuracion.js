@@ -1,30 +1,30 @@
 // views/configuracion.js — datos oficiales, plantillas, niveles y grupos.
 
-import { TABLAS, ETIQUETA_ROL } from '../config.js';
+import { TABLAS } from '../config.js';
 import { estado, setEstado, cargarConfig, pintarCiclo } from '../state.js';
 import { leerConfiguracion, guardarConfiguraciones } from '../services/configuracion.js';
-import { listar, insertar, actualizar } from '../services/db.js';
+import { listar, insertar, actualizar, eliminar } from '../services/db.js';
 import { listarPersonal } from '../services/auth.js';
-import { escapeHTML, aviso, abrirModal, confirmar, ICONO } from '../utils/ui.js';
+import { escapeHTML, aviso, abrirModal, confirmar, ICONO, botonCargando, enfocarError } from '../utils/ui.js';
 import { dinero } from '../utils/dates.js';
 
 const CAMPOS_INSTITUCION = [
-  { clave: 'institucion_nombre', etiqueta: 'Nombre de la dependencia', tipo: 'texto' },
-  { clave: 'institucion_siglas', etiqueta: 'Siglas', tipo: 'texto' },
-  { clave: 'institucion_rfc', etiqueta: 'RFC', tipo: 'texto' },
-  { clave: 'institucion_direccion', etiqueta: 'Domicilio', tipo: 'texto' },
-  { clave: 'institucion_telefono', etiqueta: 'Teléfono', tipo: 'texto' },
-  { clave: 'institucion_email', etiqueta: 'Correo de contacto', tipo: 'texto' },
-  { clave: 'director_nombre', etiqueta: 'Nombre de quien firma', tipo: 'texto' },
-  { clave: 'director_cargo', etiqueta: 'Cargo del firmante', tipo: 'texto' },
-  { clave: 'coordinador_nombre', etiqueta: 'Coordinación académica', tipo: 'texto' },
+  { clave: 'institucion_nombre', etiqueta: 'Nombre de la dependencia' },
+  { clave: 'institucion_siglas', etiqueta: 'Siglas' },
+  { clave: 'institucion_rfc', etiqueta: 'RFC' },
+  { clave: 'institucion_direccion', etiqueta: 'Domicilio' },
+  { clave: 'institucion_telefono', etiqueta: 'Teléfono' },
+  { clave: 'institucion_email', etiqueta: 'Correo de contacto' },
+  { clave: 'director_nombre', etiqueta: 'Nombre de quien firma' },
+  { clave: 'director_cargo', etiqueta: 'Cargo del firmante' },
+  { clave: 'coordinador_nombre', etiqueta: 'Coordinación académica' },
 ];
 
 const CAMPOS_PAGO = [
-  { clave: 'pago_banco', etiqueta: 'Banco', tipo: 'texto' },
-  { clave: 'pago_clabe', etiqueta: 'CLABE', tipo: 'texto', mono: true },
-  { clave: 'pago_titular', etiqueta: 'Titular de la cuenta', tipo: 'texto' },
-  { clave: 'pago_concepto', etiqueta: 'Concepto sugerido', tipo: 'texto' },
+  { clave: 'pago_banco', etiqueta: 'Banco' },
+  { clave: 'pago_clabe', etiqueta: 'CLABE', mono: true },
+  { clave: 'pago_titular', etiqueta: 'Titular de la cuenta' },
+  { clave: 'pago_concepto', etiqueta: 'Concepto sugerido' },
 ];
 
 const PLANTILLAS = [
@@ -53,38 +53,46 @@ export async function renderConfiguracion(contenido) {
 
       <section class="tarjeta">
         <div class="tarjeta__cuerpo tarjeta__cuerpo--liso">
-          <nav class="pestanas" style="padding:0 20px" role="tablist">
-            <button class="pestana is-activa" type="button" data-tab="institucion">Institución</button>
-            <button class="pestana" type="button" data-tab="plantillas">Plantillas</button>
-            <button class="pestana" type="button" data-tab="niveles">Niveles</button>
-            <button class="pestana" type="button" data-tab="grupos">Grupos</button>
+          <nav class="pestanas pestanas--sola" role="tablist" aria-label="Secciones de configuración">
+            <button class="pestana is-activa" type="button" role="tab" id="tab-institucion" aria-controls="tab-config" aria-selected="true" data-tab="institucion">Institución</button>
+            <button class="pestana" type="button" role="tab" id="tab-plantillas" aria-controls="tab-config" aria-selected="false" data-tab="plantillas">Plantillas</button>
+            <button class="pestana" type="button" role="tab" id="tab-niveles" aria-controls="tab-config" aria-selected="false" data-tab="niveles">Niveles</button>
+            <button class="pestana" type="button" role="tab" id="tab-grupos" aria-controls="tab-config" aria-selected="false" data-tab="grupos">Grupos</button>
           </nav>
-          <div id="tab-config"></div>
+          <div id="tab-config" role="tabpanel" aria-labelledby="tab-institucion"></div>
         </div>
       </section>
     </div>`;
 
   const panel = contenido.querySelector('#tab-config');
+  let configActual = config;
+  let tabActiva = 'institucion';
 
   const tabs = {
-    institucion: () => tabInstitucion(config),
-    plantillas: () => tabPlantillas(config),
+    institucion: () => tabInstitucion(configActual),
+    plantillas: () => tabPlantillas(configActual),
     niveles: () => tabNiveles(),
     grupos: () => tabGrupos(),
   };
 
   const mostrar = async (nombre) => {
-    panel.innerHTML = '<div class="cargando"><span class="cargando__giro"></span></div>';
+    tabActiva = nombre;
+    panel.setAttribute('aria-labelledby', `tab-${nombre}`);
+    panel.innerHTML = '<div class="cargando cargando--bloque"><span class="cargando__giro"></span></div>';
     panel.innerHTML = await tabs[nombre]();
-    if (nombre === 'institucion' || nombre === 'plantillas') conectarGuardado(contenido);
-    if (nombre === 'niveles') conectarNiveles();
-    if (nombre === 'grupos') conectarGrupos();
+    if (nombre === 'institucion' || nombre === 'plantillas') conectarGuardado(panel, nombre);
+    if (nombre === 'niveles') conectarNiveles(panel, mostrar);
+    if (nombre === 'grupos') conectarGrupos(panel, mostrar);
   };
 
   contenido.querySelectorAll('[data-tab]').forEach((boton) => {
     boton.addEventListener('click', () => {
-      contenido.querySelectorAll('[data-tab]').forEach((b) => b.classList.remove('is-activa'));
+      contenido.querySelectorAll('[data-tab]').forEach((b) => {
+        b.classList.remove('is-activa');
+        b.setAttribute('aria-selected', 'false');
+      });
       boton.classList.add('is-activa');
+      boton.setAttribute('aria-selected', 'true');
       mostrar(boton.dataset.tab);
     });
   });
@@ -95,7 +103,7 @@ export async function renderConfiguracion(contenido) {
 // ----------------------------------------------------------- institución ---
 function tabInstitucion(config) {
   return `
-    <div style="padding:24px">
+    <div class="pestanas__panel">
       <form class="form" id="form-institucion">
         <h3 class="seccion__titulo mb-3">Datos de la dependencia</h3>
         <div class="rejilla">
@@ -140,7 +148,7 @@ function campoHtml(campo, valor) {
 // ------------------------------------------------------------ plantillas ---
 function tabPlantillas(config) {
   return `
-    <div style="padding:24px">
+    <div class="pestanas__panel">
       <div class="alerta alerta--info mb-4">
         <div>
           <strong>Marcadores disponibles:</strong>
@@ -169,7 +177,7 @@ async function tabNiveles() {
   const niveles = await listar(TABLAS.niveles, { orden: { columna: 'orden', asc: true } });
 
   return `
-    <div style="padding:24px">
+    <div class="pestanas__panel">
       <div class="fila--separada mb-4">
         <div>
           <h3 class="seccion__titulo">Niveles y mensualidades</h3>
@@ -177,35 +185,44 @@ async function tabNiveles() {
         </div>
         <button class="btn btn--primario" type="button" id="btn-nuevo-nivel">${ICONO.agregar} Agregar nivel</button>
       </div>
-      <div class="tabla-envoltura">
-        <table class="tabla">
-          <thead><tr><th>Nivel</th><th>Clave</th><th class="tabla__num">Mensualidad</th><th class="tabla__num">Inscripción</th><th class="tabla__num">Día límite</th><th class="tabla__acciones"></th></tr></thead>
-          <tbody>
-            ${niveles
-              .map(
-                (n) => `
-              <tr>
-                <td class="celda-principal__titulo">${escapeHTML(n.nombre)}</td>
-                <td class="mono pequeno">${escapeHTML(n.clave)}</td>
-                <td class="tabla__num mono">${dinero(n.mensualidad)}</td>
-                <td class="tabla__num mono">${dinero(n.cuota_inscripcion)}</td>
-                <td class="tabla__num mono">${n.dia_limite_pago}</td>
-                <td class="tabla__acciones">
-                  <button class="btn btn--sm btn--borde" type="button" data-editar-nivel="${n.id}">Editar</button>
-                </td>
-              </tr>`,
-              )
-              .join('')}
-          </tbody>
-        </table>
-      </div>
+      ${
+        niveles.length
+          ? `<div class="tabla-envoltura">
+              <table class="tabla tabla--apilable">
+                <thead><tr><th scope="col">Nivel</th><th scope="col">Clave</th><th scope="col" class="tabla__num">Mensualidad</th><th scope="col" class="tabla__num">Inscripción</th><th scope="col" class="tabla__num">Día límite</th><th scope="col" class="tabla__acciones"></th></tr></thead>
+                <tbody>
+                  ${niveles
+                    .map(
+                      (n) => `
+                    <tr>
+                      <td data-label="Nivel" class="celda-principal__titulo">${escapeHTML(n.nombre)}</td>
+                      <td data-label="Clave" class="mono pequeno">${escapeHTML(n.clave)}</td>
+                      <td data-label="Mensualidad" class="tabla__num mono">${dinero(n.mensualidad)}</td>
+                      <td data-label="Inscripción" class="tabla__num mono">${dinero(n.cuota_inscripcion)}</td>
+                      <td data-label="Día límite" class="tabla__num mono">${n.dia_limite_pago}</td>
+                      <td data-label="" class="tabla__acciones">
+                        <button class="btn btn--sm btn--borde" type="button" data-editar-nivel="${n.id}">Editar</button>
+                        <button class="btn btn--sm btn--fantasma btn--icono btn--fantasma--peligro" type="button" data-borrar-nivel="${n.id}" aria-label="Eliminar ${escapeHTML(n.nombre)}" title="Eliminar">${ICONO.borrar}</button>
+                      </td>
+                    </tr>`,
+                    )
+                    .join('')}
+                </tbody>
+              </table>
+            </div>`
+          : `<div class="vacio vacio--plano">
+              <h3 class="vacio__titulo">Sin niveles</h3>
+              <p class="vacio__texto">Registra el primer nivel para poder matricular alumnos y cobrar mensualidades.</p>
+            </div>`
+      }
     </div>`;
 }
 
-function conectarNiveles() {
+function conectarNiveles(raiz, mostrar) {
   const abrir = (nivel = null) => {
     const modal = abrirModal({
       titulo: nivel ? 'Editar nivel' : 'Nuevo nivel',
+      subtitulo: nivel ? escapeHTML(nivel.nombre) : 'Define la mensualidad y el día de vencimiento del cobro.',
       cuerpo: `
         <form class="form" id="form-nivel" novalidate>
           <div class="rejilla">
@@ -229,20 +246,22 @@ function conectarNiveles() {
             </div>
             <div class="campo">
               <label class="etiqueta" for="nv-dia">Día límite de pago</label>
-              <input class="input" type="number" min="1" max="31" id="nv-dia" name="dia_limite_pago" value="${nivel?.dia_limite_pago ?? 10}" />
+              <input class="input" type="number" min="1" max="31" id="nv-dia" name="dia_limite_pago" value="${nivel?.dia_limite_pago ?? 15}" />
+              <span class="ayuda">Día del mes en que vence la mensualidad.</span>
             </div>
           </div>
-          <p class="alerta alerta--error" id="nv-error" hidden></p>
+          <p class="alerta alerta--error" id="nv-error" role="alert" hidden></p>
         </form>`,
       pie: `
         <button class="btn btn--borde" type="button" data-cerrar>Cancelar</button>
-        <button class="btn btn--primario" type="submit" form="form-nivel">${nivel ? 'Guardar' : 'Agregar'}</button>`,
+        <button class="btn btn--primario" type="submit" form="form-nivel">${nivel ? 'Guardar cambios' : 'Agregar nivel'}</button>`,
     });
 
     modal.panel.querySelector('[data-cerrar]').addEventListener('click', () => modal.close());
 
     const form = modal.panel.querySelector('#form-nivel');
     const error = modal.panel.querySelector('#nv-error');
+    const boton = modal.panel.querySelector('[type="submit"]');
 
     form.addEventListener('submit', async (evento) => {
       evento.preventDefault();
@@ -251,34 +270,51 @@ function conectarNiveles() {
       if (!datos.nombre?.trim() || !datos.clave?.trim()) {
         error.textContent = 'El nombre y la clave son obligatorios.';
         error.removeAttribute('hidden');
+        enfocarError(form);
         return;
       }
+      botonCargando(boton, true);
       try {
         const fila = {
           nombre: datos.nombre.trim(),
           clave: datos.clave.trim().toUpperCase(),
           mensualidad: Number(datos.mensualidad || 0),
           cuota_inscripcion: Number(datos.cuota_inscripcion || 0),
-          dia_limite_pago: Number(datos.dia_limite_pago || 10),
+          dia_limite_pago: Number(datos.dia_limite_pago || 15),
         };
         if (nivel) await actualizar(TABLAS.niveles, nivel.id, fila);
         else await insertar(TABLAS.niveles, { ...fila, orden: 99 });
         aviso(nivel ? 'Nivel actualizado' : 'Nivel agregado', 'exito');
         modal.close();
-        renderConfiguracion(document.getElementById('contenido'));
+        await mostrar('niveles');
       } catch (errorNivel) {
         error.textContent = errorNivel.message || 'No se pudo guardar el nivel.';
         error.removeAttribute('hidden');
+        botonCargando(boton, false);
       }
     });
   };
 
-  document.querySelector('#btn-nuevo-nivel')?.addEventListener('click', () => abrir());
-  document.querySelectorAll('[data-editar-nivel]').forEach((boton) => {
+  raiz.querySelector('#btn-nuevo-nivel')?.addEventListener('click', () => abrir());
+  raiz.querySelectorAll('[data-editar-nivel]').forEach((boton) => {
     boton.addEventListener('click', async () => {
       const niveles = await listar(TABLAS.niveles);
       const nivel = niveles.find((n) => n.id === boton.dataset.editarNivel);
       if (nivel) abrir(nivel);
+    });
+  });
+  raiz.querySelectorAll('[data-borrar-nivel]').forEach((boton) => {
+    boton.addEventListener('click', async () => {
+      const ok = await confirmar({
+        titulo: 'Eliminar nivel',
+        mensaje: 'Se eliminará el nivel. Los alumnos que lo tienen asignado quedarán sin nivel.',
+        textoOk: 'Eliminar',
+        peligro: true,
+      });
+      if (!ok) return;
+      await eliminar(TABLAS.niveles, boton.dataset.borrarNivel);
+      aviso('Nivel eliminado', 'exito');
+      await mostrar('niveles');
     });
   });
 }
@@ -292,7 +328,7 @@ async function tabGrupos() {
   ]);
 
   return `
-    <div style="padding:24px">
+    <div class="pestanas__panel">
       <div class="fila--separada mb-4">
         <div>
           <h3 class="seccion__titulo">Grupos</h3>
@@ -303,21 +339,21 @@ async function tabGrupos() {
       ${
         grupos.length
           ? `<div class="tabla-envoltura">
-              <table class="tabla">
-                <thead><tr><th>Grupo</th><th>Nivel</th><th>Docente</th><th>Ciclo</th><th>Horario</th><th class="tabla__acciones"></th></tr></thead>
+              <table class="tabla tabla--apilable">
+                <thead><tr><th scope="col">Grupo</th><th scope="col">Nivel</th><th scope="col">Docente</th><th scope="col">Ciclo</th><th scope="col">Horario</th><th scope="col" class="tabla__acciones"></th></tr></thead>
                 <tbody>
                   ${grupos
                     .map(
                       (g) => `
                     <tr>
-                      <td class="celda-principal__titulo">${escapeHTML(g.nombre)}</td>
-                      <td class="pequeno">${escapeHTML(niveles.find((n) => n.id === g.nivel_id)?.nombre ?? '—')}</td>
-                      <td class="pequeno">${escapeHTML(personal.find((p) => p.id === g.docente_id)?.nombre ?? '—')}</td>
-                      <td class="mono pequeno">${escapeHTML(g.ciclo || '—')}</td>
-                      <td class="pequeno">${escapeHTML(g.horario || '—')}</td>
-                      <td class="tabla__acciones">
+                      <td data-label="Grupo" class="celda-principal__titulo">${escapeHTML(g.nombre)}</td>
+                      <td data-label="Nivel" class="pequeno">${escapeHTML(niveles.find((n) => n.id === g.nivel_id)?.nombre ?? '—')}</td>
+                      <td data-label="Docente" class="pequeno">${escapeHTML(personal.find((p) => p.id === g.docente_id)?.nombre ?? '—')}</td>
+                      <td data-label="Ciclo" class="mono pequeno">${escapeHTML(g.ciclo || '—')}</td>
+                      <td data-label="Horario" class="pequeno">${escapeHTML(g.horario || '—')}</td>
+                      <td data-label="" class="tabla__acciones">
                         <button class="btn btn--sm btn--borde" type="button" data-editar-grupo="${g.id}">Editar</button>
-                        <button class="btn btn--sm btn--fantasma" type="button" data-borrar-grupo="${g.id}" aria-label="Eliminar grupo">${ICONO.borrar}</button>
+                        <button class="btn btn--sm btn--fantasma btn--icono btn--fantasma--peligro" type="button" data-borrar-grupo="${g.id}" aria-label="Eliminar ${escapeHTML(g.nombre)}" title="Eliminar">${ICONO.borrar}</button>
                       </td>
                     </tr>`,
                     )
@@ -325,15 +361,16 @@ async function tabGrupos() {
                 </tbody>
               </table>
             </div>`
-          : `<div class="vacio" style="border:0">
+          : `<div class="vacio vacio--plano">
               <h3 class="vacio__titulo">Sin grupos</h3>
               <p class="vacio__texto">Crea el primer grupo para empezar a capturar calificaciones.</p>
+              <div class="vacio__accion"><button class="btn btn--primario" type="button" id="btn-primero-grupo">Agregar el primer grupo</button></div>
             </div>`
       }
     </div>`;
 }
 
-function conectarGrupos() {
+function conectarGrupos(raiz, mostrar) {
   const abrir = async (grupo = null) => {
     const [niveles, personal] = await Promise.all([
       listar(TABLAS.niveles, { orden: { columna: 'orden', asc: true } }),
@@ -342,6 +379,7 @@ function conectarGrupos() {
 
     const modal = abrirModal({
       titulo: grupo ? 'Editar grupo' : 'Nuevo grupo',
+      subtitulo: grupo ? escapeHTML(grupo.nombre) : 'Agrupa a los alumnos por nivel, ciclo y horario.',
       cuerpo: `
         <form class="form" id="form-grupo" novalidate>
           <div class="rejilla">
@@ -386,17 +424,18 @@ function conectarGrupos() {
             <label class="etiqueta" for="gr-horario">Horario</label>
             <input class="input" id="gr-horario" name="horario" value="${escapeHTML(grupo?.horario ?? '')}" placeholder="Lunes a viernes · 8:00 a 13:00" />
           </div>
-          <p class="alerta alerta--error" id="gr-error" hidden></p>
+          <p class="alerta alerta--error" id="gr-error" role="alert" hidden></p>
         </form>`,
       pie: `
         <button class="btn btn--borde" type="button" data-cerrar>Cancelar</button>
-        <button class="btn btn--primario" type="submit" form="form-grupo">${grupo ? 'Guardar' : 'Agregar'}</button>`,
+        <button class="btn btn--primario" type="submit" form="form-grupo">${grupo ? 'Guardar cambios' : 'Agregar grupo'}</button>`,
     });
 
     modal.panel.querySelector('[data-cerrar]').addEventListener('click', () => modal.close());
 
     const form = modal.panel.querySelector('#form-grupo');
     const error = modal.panel.querySelector('#gr-error');
+    const boton = modal.panel.querySelector('[type="submit"]');
 
     form.addEventListener('submit', async (evento) => {
       evento.preventDefault();
@@ -405,8 +444,10 @@ function conectarGrupos() {
       if (!datos.nombre?.trim() || !datos.nivel_id) {
         error.textContent = 'El nombre y el nivel son obligatorios.';
         error.removeAttribute('hidden');
+        enfocarError(form);
         return;
       }
+      botonCargando(boton, true);
       try {
         const fila = {
           nombre: datos.nombre.trim(),
@@ -419,23 +460,25 @@ function conectarGrupos() {
         else await insertar(TABLAS.grupos, fila);
         aviso(grupo ? 'Grupo actualizado' : 'Grupo agregado', 'exito');
         modal.close();
-        renderConfiguracion(document.getElementById('contenido'));
+        await mostrar('grupos');
       } catch (errorGrupo) {
         error.textContent = errorGrupo.message || 'No se pudo guardar el grupo.';
         error.removeAttribute('hidden');
+        botonCargando(boton, false);
       }
     });
   };
 
-  document.querySelector('#btn-nuevo-grupo')?.addEventListener('click', () => abrir());
-  document.querySelectorAll('[data-editar-grupo]').forEach((boton) => {
+  raiz.querySelector('#btn-nuevo-grupo')?.addEventListener('click', () => abrir());
+  raiz.querySelector('#btn-primero-grupo')?.addEventListener('click', () => abrir());
+  raiz.querySelectorAll('[data-editar-grupo]').forEach((boton) => {
     boton.addEventListener('click', async () => {
       const grupos = await listar(TABLAS.grupos);
       const grupo = grupos.find((g) => g.id === boton.dataset.editarGrupo);
       if (grupo) abrir(grupo);
     });
   });
-  document.querySelectorAll('[data-borrar-grupo]').forEach((boton) => {
+  raiz.querySelectorAll('[data-borrar-grupo]').forEach((boton) => {
     boton.addEventListener('click', async () => {
       const ok = await confirmar({
         titulo: 'Eliminar grupo',
@@ -444,41 +487,33 @@ function conectarGrupos() {
         peligro: true,
       });
       if (!ok) return;
-      const { eliminar } = await import('../services/db.js');
       await eliminar(TABLAS.grupos, boton.dataset.borrarGrupo);
       aviso('Grupo eliminado', 'exito');
-      renderConfiguracion(document.getElementById('contenido'));
+      await mostrar('grupos');
     });
   });
 }
 
 // --------------------------------------------------------------- guardado ---
-export function conectarGuardado(contenido) {
-  contenido.querySelector('#form-institucion')?.addEventListener('submit', async (evento) => {
+export function conectarGuardado(raiz, seccion = 'institucion') {
+  const formulario = raiz.querySelector(seccion === 'plantillas' ? '#form-plantillas' : '#form-institucion');
+  if (!formulario) return;
+
+  formulario.addEventListener('submit', async (evento) => {
     evento.preventDefault();
+    const boton = formulario.querySelector('[type="submit"]');
     const datos = Object.fromEntries(new FormData(evento.target).entries());
+    botonCargando(boton, true);
     try {
       await guardarConfiguraciones(datos, estado.perfil?.id ?? null);
       setEstado({ config: null });
       await cargarConfig();
       pintarCiclo();
-      aviso('Configuración guardada', 'exito');
+      aviso(seccion === 'plantillas' ? 'Plantillas guardadas' : 'Configuración guardada', 'exito');
     } catch (error) {
       aviso(error.message || 'No se pudo guardar la configuración', 'error');
-    }
-  });
-
-  contenido.querySelector('#form-plantillas')?.addEventListener('submit', async (evento) => {
-    evento.preventDefault();
-    const datos = Object.fromEntries(new FormData(evento.target).entries());
-    try {
-      await guardarConfiguraciones(datos, estado.perfil?.id ?? null);
-      setEstado({ config: null });
-      await cargarConfig();
-      pintarCiclo();
-      aviso('Plantillas guardadas', 'exito');
-    } catch (error) {
-      aviso(error.message || 'No se pudieron guardar las plantillas', 'error');
+    } finally {
+      botonCargando(boton, false);
     }
   });
 }

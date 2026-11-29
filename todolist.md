@@ -86,6 +86,20 @@
 - [x] Menú lateral con bloques Principal / Extra
 - [x] Scroll en un solo contenedor (sin barras dobles)
 
+## 🎨 Fase 11 — Diseño y UX
+- [x] Sistema de botones: jerarquía (una acción primaria por vista), tamaños, estados de carga y foco visible
+- [x] Estados vacíos unificados (`.vacio`) con llamada a la acción
+- [x] Estados de carga: esqueleto de tabla, bloque y página
+- [x] Tablas apilables en móvil (`.tabla--apilable`) y matrices con cabecera y primera columna fijas
+- [x] Barra de filtros independiente (`.barra-filtros`) en Alumnos, Mensualidades, Documentos, Calificaciones y Usuarios
+- [x] Menú contextual por fila (⋯) en Alumnos y Usuarios
+- [x] Login rediseñado: emblema, módulo de la plataforma, error accesible y hoja inferior en móvil
+- [x] Panel: KPI enlazados, línea de tiempo de cobranza (día 15 de vencimiento) y cartera con días de atraso
+- [x] Ficha del alumno: monograma, chips de contexto, pestañas accesibles y documentos como fichas
+- [x] Configuración: pestañas accesibles, borrado de niveles y grupos, y estado "Guardando…"
+- [x] Accesibilidad: `aria-label` en botones de icono, `role="tab"`, `scope="col"`, foco al primer error, `prefers-reduced-motion`
+- [x] Auditoría de interfaz por vista (`auditoria-ui.mjs`) y capturas en 1440 px y 390 px
+
 ---
 
 ## 📌 Decisiones de negocio

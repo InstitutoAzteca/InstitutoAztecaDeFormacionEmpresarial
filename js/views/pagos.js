@@ -5,16 +5,23 @@ import { estado } from '../state.js';
 import { listarAlumnos } from '../services/alumnos.js';
 import { matrizPagos, totalesPeriodo, ingresosPorMes, etiquetaConcepto } from '../services/pagos.js';
 import { listar } from '../services/db.js';
-import { exportarCSV, exportarPDF, filasPagos } from '../services/reportes.js';
+import { exportarCSV, exportarPDF } from '../services/reportes.js';
 import { escapeHTML, aviso, ICONO } from '../utils/ui.js';
-import { dinero, nombreMesCorto, mesActual, anioActual, numero } from '../utils/dates.js';
+import { dinero, nombreMesCorto, nombreMes, mesActual, anioActual, textoVencimiento } from '../utils/dates.js';
 import { abrirFormularioPago } from './ficha.js';
 
 const ESTADO_PILLS = {
-  pagada: '<span class="pastilla pastilla--exito">P</span>',
+  pagada: '<span class="pastilla pastilla--exito pastilla--letra">P</span>',
   pendiente: '<span class="pastilla pastilla--aviso pastilla--solo">•</span>',
-  becado: '<span class="pastilla pastilla--info">B</span>',
-  condonado: '<span class="pastilla pastilla--neutro">C</span>',
+  becado: '<span class="pastilla pastilla--info pastilla--letra">B</span>',
+  condonado: '<span class="pastilla pastilla--neutro pastilla--letra">C</span>',
+};
+
+const NOMBRE_ESTADO = {
+  pagada: 'Pagada',
+  pendiente: 'Pendiente',
+  becado: 'Becado (no se cobra)',
+  condonado: 'Condonado',
 };
 
 export async function renderPagos(contenido) {
@@ -43,39 +50,43 @@ export async function renderPagos(contenido) {
           <p class="antetitulo">Cobranza</p>
           <h1 class="pagina__titulo">Mensualidades</h1>
           <p class="pagina__sub">Registro de pagos por alumno y mes. Haz clic en una celda para registrar o corregir el cobro.</p>
-          ${condiciones ? `<p class="pagina__sub tenue">${escapeHTML(condiciones)}</p>` : ''}
         </div>
         <div class="pagina__acciones">
-          <button class="btn btn--borde" type="button" id="btn-exportar-csv">${ICONO.descargar} CSV</button>
-          <button class="btn btn--borde" type="button" id="btn-exportar-pdf">${ICONO.descargar} PDF</button>
+          <button class="btn btn--borde" type="button" id="btn-exportar-csv">${ICONO.descargar} Exportar CSV</button>
+          <button class="btn btn--borde" type="button" id="btn-exportar-pdf">${ICONO.descargar} Exportar PDF</button>
         </div>
       </div>
 
+      ${
+        condiciones
+          ? `<p class="regla-cobro">${ICONO.reloj}<span>${escapeHTML(condiciones)}</span></p>`
+          : ''
+      }
+
       <section class="kpis" id="pagos-kpis"></section>
 
+      <div class="barra-filtros">
+        <select class="select" id="filtro-anio" aria-label="Año">
+          ${[anioActual(), anioActual() - 1, anioActual() + 1]
+            .map((a) => `<option value="${a}" ${a === anio ? 'selected' : ''}>${a}</option>`)
+            .join('')}
+        </select>
+        <select class="select" id="filtro-nivel" aria-label="Nivel">
+          <option value="">Todos los niveles</option>
+          ${niveles.map((n) => `<option value="${n.id}">${escapeHTML(n.nombre)}</option>`).join('')}
+        </select>
+        <select class="select" id="filtro-estado" aria-label="Estado de pago">
+          <option value="">Todos los estados</option>
+          <option value="pagada">Pagadas</option>
+          <option value="pendiente">Pendientes</option>
+          <option value="becado">Becados</option>
+        </select>
+        <span class="pequeno tenue nowrap conteo" id="conteo-pagos" aria-live="polite"></span>
+      </div>
+
       <section class="tarjeta">
-        <div class="tarjeta__cabecera">
-          <div class="filtros crece">
-            <select class="select" id="filtro-anio" aria-label="Año">
-              ${[anioActual(), anioActual() - 1, anioActual() + 1]
-                .map((a) => `<option value="${a}" ${a === anio ? 'selected' : ''}>${a}</option>`)
-                .join('')}
-            </select>
-            <select class="select" id="filtro-nivel" aria-label="Nivel">
-              <option value="">Todos los niveles</option>
-              ${niveles.map((n) => `<option value="${n.id}">${escapeHTML(n.nombre)}</option>`).join('')}
-            </select>
-            <select class="select" id="filtro-estado" aria-label="Estado de pago">
-              <option value="">Todos los estados</option>
-              <option value="pagada">Pagadas</option>
-              <option value="pendiente">Pendientes</option>
-              <option value="becado">Becados</option>
-            </select>
-          </div>
-          <span class="pequeno tenue nowrap" id="conteo-pagos"></span>
-        </div>
         <div class="tarjeta__cuerpo tarjeta__cuerpo--liso" id="tabla-pagos">
-          <div class="cargando"><span class="cargando__giro"></span></div>
+          <div class="cargando cargando--fila"><span></span><span></span><span></span></div>
         </div>
       </section>
     </div>`;
@@ -116,7 +127,7 @@ export async function renderPagos(contenido) {
         <strong class="kpi__valor">${dinero(totales.recaudado)}</strong>
         <span class="kpi__nota"><b>${totales.pagados}</b> de ${totales.total} cobrado(s)</span>
       </article>
-      <article class="kpi kpi--aviso">
+      <article class="kpi kpi--${totales.pendiente > 0 ? 'aviso' : 'neutro'}">
         <span class="kpi__etiqueta">Pendiente</span>
         <strong class="kpi__valor">${dinero(totales.pendiente)}</strong>
         <span class="kpi__nota"><b>${totales.morosos}</b> con adeudo</span>
@@ -134,7 +145,7 @@ export async function renderPagos(contenido) {
 
     if (!filtrada.length) {
       tabla.innerHTML = `
-        <div class="vacio" style="border:0">
+        <div class="vacio vacio--plano">
           <h3 class="vacio__titulo">Sin alumnos que mostrar</h3>
           <p class="vacio__texto">No hay matrícula activa con los filtros seleccionados.</p>
         </div>`;
@@ -146,6 +157,7 @@ export async function renderPagos(contenido) {
       if (!estadoCelda) return '<td class="tabla__num tenue">·</td>';
       const pago = fila.meses[mes - 1].pago;
       const diaLimite = Number(fila.alumno.nivel?.dia_limite_pago ?? 15);
+      const etiqueta = `${nombreMes(mes)}: ${NOMBRE_ESTADO[estadoCelda]}${pago ? ` · ${dinero(pago.monto)}` : ''} · ${textoVencimiento(mes, anio, diaLimite)}`;
       const detalle = [
         pago ? `${estadoCelda} · ${dinero(pago.monto)}` : estadoCelda,
         pago?.fecha_pago ? `pago el ${pago.fecha_pago}` : null,
@@ -153,20 +165,37 @@ export async function renderPagos(contenido) {
       ]
         .filter(Boolean)
         .join(' · ');
-      return `<td class="tabla__num"><button class="celda-pago" type="button" data-alumno="${fila.alumno.id}" data-mes="${mes}" title="${escapeHTML(detalle)}">${
+      return `<td class="tabla__num"><button class="celda-pago" type="button" data-alumno="${fila.alumno.id}" data-mes="${mes}" title="${escapeHTML(detalle)}" aria-label="${escapeHTML(etiqueta)}">${
         ESTADO_PILLS[estadoCelda] ?? '<span class="pastilla pastilla--neutro">·</span>'
       }</button></td>`;
     };
 
+    const cobradoTotal = filtrada.reduce(
+      (suma, fila) =>
+        suma +
+        fila.meses
+          .filter((m) => m.pago?.estado === 'pagada')
+          .reduce((s, m) => s + Number(m.pago.monto ?? 0), 0),
+      0,
+    );
+    const saldoTotal = filtrada.reduce(
+      (suma, fila) =>
+        suma +
+        fila.meses
+          .filter((m) => m.pago?.estado === 'pendiente')
+          .reduce((s, m) => s + Number(m.pago.monto ?? 0), 0),
+      0,
+    );
+
     tabla.innerHTML = `
-      <div class="tabla-envoltura">
-        <table class="tabla tabla--compacta">
+      <div class="tabla-envoltura tabla-envoltura--alto">
+        <table class="tabla tabla--compacta tabla--matriz">
           <thead>
             <tr>
-              <th style="min-width:220px">Alumno</th>
-              ${Array.from({ length: 12 }, (_, i) => `<th class="tabla__num">${nombreMesCorto(i + 1)}</th>`).join('')}
-              <th class="tabla__num">Cobrado</th>
-              <th class="tabla__num">Saldo</th>
+              <th scope="col" class="matriz__alumno">Alumno</th>
+              ${Array.from({ length: 12 }, (_, i) => `<th scope="col" class="tabla__num">${nombreMesCorto(i + 1)}</th>`).join('')}
+              <th scope="col" class="tabla__num">Cobrado</th>
+              <th scope="col" class="tabla__num">Saldo</th>
             </tr>
           </thead>
           <tbody>
@@ -174,7 +203,7 @@ export async function renderPagos(contenido) {
               .map(
                 (fila) => `
               <tr>
-                <td>
+                <td class="matriz__alumno">
                   <div class="celda-principal">
                     <span class="celda-principal__titulo">${escapeHTML([fila.alumno.nombre, fila.alumno.apellidos].filter(Boolean).join(' '))}</span>
                     <span class="celda-principal__meta">${escapeHTML(fila.alumno.codigo)} · ${escapeHTML(fila.alumno.nivel?.nombre ?? '')}</span>
@@ -195,11 +224,24 @@ export async function renderPagos(contenido) {
               )
               .join('')}
           </tbody>
+          <tfoot>
+            <tr>
+              <td class="matriz__alumno titulo-mini">Total</td>
+              ${Array.from({ length: 12 }, () => '<td></td>').join('')}
+              <td class="tabla__num mono titulo-mini">${dinero(cobradoTotal)}</td>
+              <td class="tabla__num mono titulo-mini">${dinero(saldoTotal)}</td>
+            </tr>
+          </tfoot>
         </table>
       </div>
-      <div class="tarjeta__pie fila--separada">
-        <span class="pequeno tenue">P = pagada · • = pendiente · B = becado (no se cobra) · C = condonado</span>
-        <span class="pequeno tenue">Clic en una celda para registrar el pago</span>
+      <div class="tarjeta__pie">
+        <ul class="leyenda-estados">
+          <li>${ESTADO_PILLS.pagada} Pagada</li>
+          <li>${ESTADO_PILLS.pendiente} Pendiente</li>
+          <li>${ESTADO_PILLS.becado} Becado (no se cobra)</li>
+          <li>${ESTADO_PILLS.condonado} Condonado</li>
+        </ul>
+        <p class="pequeno tenue mt-3">Clic en una celda para registrar o corregir el pago de ese mes.</p>
       </div>`;
 
     tabla.querySelectorAll('.celda-pago').forEach((boton) => {
