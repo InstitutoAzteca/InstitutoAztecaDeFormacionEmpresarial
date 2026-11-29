@@ -326,9 +326,23 @@ async function detalleMorosos(alumnos, meses) {
 async function panelMaestra({ alumnos, niveles }) {
   const grupos = await listar(TABLAS.grupos, { orden: { columna: 'nombre', asc: true } });
   const calificaciones = await listar(TABLAS.calificaciones);
+  const todos = await listarAlumnos({ estado: null });
   const estaAnio = new Set(calificaciones.map((c) => c.alumno_id)).size;
 
   const gruposPropios = grupos.filter((g) => !g.docente_id || g.docente_id === estado.perfil?.id);
+  const evaluados = new Set(calificaciones.map((c) => c.alumno_id));
+
+  // Avance de calificaciones por grupo
+  const avance = grupos.map((grupo) => {
+    const delGrupo = todos.filter((a) => a.grupo_id === grupo.id);
+    const conNota = delGrupo.filter((a) => evaluados.has(a.id)).length;
+    return {
+      grupo,
+      total: delGrupo.length,
+      conNota,
+      porcentaje: delGrupo.length ? Math.round((conNota / delGrupo.length) * 100) : 0,
+    };
+  });
 
   const kpis = [
     { etiqueta: 'Alumnos activos', valor: String(alumnos.length), nota: 'Matrícula total', tono: 'neutro', enlace: '#/alumnos', destino: 'Ver alumnos' },
@@ -362,6 +376,38 @@ async function panelMaestra({ alumnos, niveles }) {
           </a>`,
           )
           .join('')}
+      </section>
+
+      <section class="tarjeta">
+        <div class="tarjeta__cabecera">
+          <div>
+            <h2 class="tarjeta__titulo">Avance de calificaciones</h2>
+            <p class="pequeno tenue">Alumnos con al menos una nota capturada por grupo.</p>
+          </div>
+          <a class="btn btn--sm btn--borde" href="#/calificaciones">Capturar</a>
+        </div>
+        <div class="tarjeta__cuerpo">
+          ${
+            avance.length
+              ? `<div class="distribucion-lista">
+                  ${avance
+                    .map(
+                      (fila) => `
+                    <div class="distribucion">
+                      <div class="distribucion__fila">
+                        <span class="distribucion__etiqueta">${escapeHTML(fila.grupo.nombre)}</span>
+                        <span class="distribucion__valor mono">${fila.conNota} de ${fila.total} · ${fila.porcentaje}%</span>
+                      </div>
+                      <div class="barra-avance">
+                        <div class="barra-avance__valor${fila.porcentaje === 100 ? ' barra-avance__valor--exito' : ''}" style="width:${fila.porcentaje}%"></div>
+                      </div>
+                    </div>`,
+                    )
+                    .join('')}
+                </div>`
+              : '<p class="pequeno tenue">Aún no hay grupos registrados.</p>'
+          }
+        </div>
       </section>
 
       <section class="tarjeta">

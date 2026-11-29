@@ -13,7 +13,8 @@ import {
   botonCargando, enfocarError,
 } from '../utils/ui.js';
 import {
-  dinero, fechaLarga, formatoFecha, hoyISO, nombreMes, periodoVencido, textoVencimiento,
+  dinero, fechaLarga, formatoFecha, hoyISO, nombreMes, nombreMesCorto, mesActual,
+  anioActual, periodoVencido, textoVencimiento,
 } from '../utils/dates.js';
 import { abrirFormularioAlumno } from './alumnos.js';
 
@@ -519,27 +520,35 @@ async function conectarPagos(alumno, esAdmin, raiz, recargar) {
 
   const pintar = async () => {
     const pagos = await pagosDeAlumno(alumno.id);
-    if (!pagos.length) {
-      lista.innerHTML = `
-        <div class="vacio vacio--plano">
-          <h3 class="vacio__titulo">Sin pagos registrados</h3>
-          <p class="vacio__texto">Registra la primera mensualidad para iniciar el historial del alumno.</p>
-          ${
-            esAdmin
-              ? '<div class="vacio__accion"><button class="btn btn--primario" type="button" id="btn-primero-pago">Registrar pago</button></div>'
-              : ''
-          }
-        </div>`;
-      lista.querySelector('#btn-primero-pago')?.addEventListener('click', () => {
-        abrirFormularioPago(alumno, async () => {
-          await pintar();
-          await recargar();
-        });
-      });
-      return;
-    }
 
-    lista.innerHTML = `
+    // Línea de meses: el estado de cobro del ciclo, de un vistazo.
+    const anio = anioActual();
+    const porMes = new Map(pagos.filter((p) => p.anio === anio).map((p) => [p.mes, p]));
+    const meses = Array.from({ length: 12 }, (_, i) => {
+      const mes = i + 1;
+      const pago = porMes.get(mes) ?? null;
+      const dentro = mes <= mesActual();
+      const estado = pago?.estado ?? (dentro ? (alumno.becado ? 'becado' : 'pendiente') : null);
+      return { mes, pago, estado };
+    });
+
+    const celda = (item) => {
+      if (!item.estado) {
+        return `<span class="linea-meses__celda linea-meses__celda--vacia" aria-hidden="true"></span>`;
+      }
+      const texto = `${nombreMes(item.mes)}: ${ESTADO_PAGO[item.estado]?.replace(/<[^>]+>/g, '').trim() ?? item.estado}${item.pago ? ` · ${dinero(item.pago.monto)}` : ''}`;
+      const clase = {
+        pagada: 'pastilla--exito',
+        pendiente: 'pastilla--aviso',
+        becado: 'pastilla--info',
+        condonado: 'pastilla--neutro',
+      }[item.estado] ?? 'pastilla--neutro';
+      const letra = { pagada: 'P', pendiente: '•', becado: 'B', condonado: 'C' }[item.estado] ?? '·';
+      return `<span class="linea-meses__celda pastilla ${clase}${letra === '•' ? ' pastilla--solo' : ' pastilla--letra'}" title="${escapeHTML(texto)}" aria-label="${escapeHTML(texto)}">${letra}</span>`;
+    };
+
+    const tablaPagos = pagos.length
+      ? `
       <div class="tabla-envoltura">
         <table class="tabla tabla--apilable">
           <thead><tr><th scope="col">Periodo</th><th scope="col">Concepto</th><th scope="col" class="tabla__num">Monto</th><th scope="col">Estado</th><th scope="col">Fecha</th><th scope="col">Método</th><th scope="col" class="tabla__acciones"></th></tr></thead>
@@ -563,7 +572,38 @@ async function conectarPagos(alumno, esAdmin, raiz, recargar) {
               .join('')}
           </tbody>
         </table>
+      </div>`
+      : `
+      <div class="vacio vacio--plano">
+        <h3 class="vacio__titulo">Sin pagos registrados</h3>
+        <p class="vacio__texto">Registra la primera mensualidad para iniciar el historial del alumno.</p>
+        ${
+          esAdmin
+            ? '<div class="vacio__accion"><button class="btn btn--primario" type="button" id="btn-primero-pago">Registrar pago</button></div>'
+            : ''
+        }
       </div>`;
+
+    lista.innerHTML = `
+      <div class="linea-meses mb-4" role="list" aria-label="Estado del cobro por mes de ${anio}">
+        ${meses
+          .map(
+            (item) => `
+          <span class="linea-meses__mes" role="listitem">
+            <span class="linea-meses__etiqueta">${nombreMesCorto(item.mes)}</span>
+            ${celda(item)}
+          </span>`,
+          )
+          .join('')}
+      </div>
+      ${tablaPagos}`;
+
+    lista.querySelector('#btn-primero-pago')?.addEventListener('click', () => {
+      abrirFormularioPago(alumno, async () => {
+        await pintar();
+        await recargar();
+      });
+    });
 
     lista.querySelectorAll('[data-editar-pago]').forEach((boton) => {
       boton.addEventListener('click', () => {

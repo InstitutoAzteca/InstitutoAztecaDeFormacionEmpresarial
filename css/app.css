@@ -1149,6 +1149,32 @@ a.kpi:hover { border-color: var(--navy-borde); box-shadow: var(--sombra-2); }
 .pestanas__panel > *:first-child { margin-top: 0; }
 .pestanas--sola { padding: 0 var(--e-4); background: var(--superficie-2); }
 
+/* Línea de meses: el estado de cobro de un alumno, mes a mes */
+.linea-meses {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: var(--e-1);
+  padding: var(--e-3);
+  border: 1px solid var(--linea);
+  border-radius: var(--r-md);
+  background: var(--superficie-2);
+}
+.linea-meses__mes { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.linea-meses__etiqueta { font-size: var(--t-xxs); color: var(--gris-4); letter-spacing: 0.04em; }
+.linea-meses__celda {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 26px; height: 24px;
+  border-radius: var(--r-sm);
+  font-size: var(--t-xxs); font-weight: 700;
+}
+.linea-meses__celda--vacia { background: var(--superficie); border: 1px solid var(--linea); }
+
+@media (max-width: 640px) {
+  .linea-meses { gap: 2px; padding: var(--e-2); }
+  .linea-meses__celda { min-width: 20px; height: 20px; font-size: 0.62rem; }
+  .linea-meses__etiqueta { font-size: 0.62rem; }
+}
+
 /* ------------------------------------------------------- ficha del alumno -- */
 .ficha-cabecera { display: flex; align-items: flex-start; gap: var(--e-4); }
 .ficha-cabecera .avatar--grande { flex-shrink: 0; }
@@ -1320,6 +1346,7 @@ a.kpi:hover { border-color: var(--navy-borde); box-shadow: var(--sombra-2); }
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--e-2); }
   .kpi { padding: var(--e-3) var(--e-4) var(--e-4); }
   .kpi__valor { font-size: 1.5rem; }
+  .kpi__etiqueta { letter-spacing: 0.07em; }
 
   .filtros { width: 100%; }
   .filtros .input, .filtros .select { width: 100%; min-width: 0; }
