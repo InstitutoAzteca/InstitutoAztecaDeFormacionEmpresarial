@@ -657,6 +657,7 @@ a { color: var(--navy-medio); text-decoration-thickness: 1px; text-underline-off
   border: 1px solid transparent; white-space: nowrap;
 }
 .pastilla::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.pastilla--solo::before { display: none; }
 .pastilla--exito  { background: var(--exito-tenue); color: var(--exito); border-color: #C4E5D8; }
 .pastilla--aviso  { background: var(--aviso-tenue); color: var(--aviso); border-color: #EEDCB4; }
 .pastilla--error  { background: var(--error-tenue); color: var(--error); border-color: #F0CFCB; }

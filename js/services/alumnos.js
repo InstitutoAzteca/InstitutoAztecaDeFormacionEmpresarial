@@ -118,7 +118,19 @@ export async function actualizarAlumno(id, cambios) {
   for (const clave of permitidos) {
     if (cambios[clave] !== undefined) fila[clave] = cambios[clave];
   }
-  return actualizar(TABLAS.alumnos, id, fila);
+  const alumno = await actualizar(TABLAS.alumnos, id, fila);
+
+  // Un alumno becado no genera adeudo: sus mensualidades pendientes se liberan.
+  if (cambios.becado === true) {
+    const pendientes = await listar(TABLAS.mensualidades, {
+      filtros: { alumno_id: id, estado: 'pendiente' },
+    });
+    for (const pago of pendientes) {
+      await actualizar(TABLAS.mensualidades, pago.id, { estado: 'becado', monto: 0 });
+    }
+  }
+
+  return alumno;
 }
 
 /** Registra una baja: marca al alumno y guarda el expediente. */

@@ -10,7 +10,7 @@ import { calificacionesDeAlumno, resumenAcademico, etiquetaPeriodo } from '../se
 import { constanciasDeAlumno } from '../services/constancias.js';
 import { listar as listarTabla } from '../services/db.js';
 import { escapeHTML, aviso, confirmar, abrirModal, ICONO } from '../utils/ui.js';
-import { dinero, fechaLarga, formatoFecha, hoyISO, mesActual, anioActual, nombreMes, promedio } from '../utils/dates.js';
+import { dinero, fechaLarga, formatoFecha, hoyISO, mesActual, anioActual, nombreMes, promedio, periodoVencido, textoVencimiento } from '../utils/dates.js';
 import { abrirFormularioAlumno } from './alumnos.js';
 
 export async function renderFicha(contenido, { alumnoId, rol }) {
@@ -451,12 +451,23 @@ async function conectarDatos(alumno, esAdmin, contenido) {
 
 // ------------------------------------------------------------------ pagos --
 function panelPagos(alumno, esAdmin) {
+  const nivel = alumno.nivel ?? {};
+  const diaLimite = Number(nivel.dia_limite_pago ?? 15);
+  const condiciones = [
+    `Mensualidad de ${dinero(nivel.mensualidad ?? 0)}`,
+    `vence el ${diaLimite} de cada mes`,
+    alumno.becado ? 'alumno becado: no se cobra' : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
   return `
     <div style="padding:24px">
       <div class="fila--separada mb-4">
         <div>
           <h3 class="seccion__titulo">Historial de pagos</h3>
           <p class="pequeno tenue">Mensualidades registradas del ciclo actual.</p>
+          <p class="pequeno tenue">${escapeHTML(condiciones)}</p>
         </div>
         ${esAdmin ? `<button class="btn btn--primario" type="button" id="btn-agregar-pago">${ICONO.agregar} Registrar pago</button>` : ''}
       </div>
@@ -532,13 +543,28 @@ async function conectarPagos(alumno, esAdmin) {
  */
 export function abrirFormularioPago(alumno, alGuardar, pago = null) {
   const nivel = alumno.nivel ?? {};
-  const mesSugerido = pago?.mes ?? mesActual();
+  const diaLimite = Number(nivel.dia_limite_pago ?? 15);
+  const esBecado = Boolean(alumno.becado);
+  const mensualidad = Number(nivel.mensualidad ?? 0);
+
+  // Periodo que toca cobrar según el día límite (con vencimiento el 15, hasta
+  // el día 14 se cobra el mes anterior).
+  const sugerido = pago ? { mes: pago.mes, anio: pago.anio } : periodoVencido(diaLimite);
+  const mesSugerido = sugerido.mes;
+
+  const estadoInicial = pago?.estado ?? (esBecado ? 'becado' : 'pagada');
+  const montoInicial = pago?.monto ?? (esBecado ? 0 : mensualidad);
 
   const modal = abrirModal({
     titulo: pago ? 'Editar pago' : 'Registrar pago',
     subtitulo: [alumno.nombre, alumno.apellidos].filter(Boolean).join(' '),
     cuerpo: `
       <form class="form" id="form-pago" novalidate>
+        ${
+          esBecado
+            ? `<p class="alerta alerta--info">Alumno becado: no se cobra mensualidad. El cobro se registra con estado “Becado”.</p>`
+            : ''
+        }
         <div class="rejilla">
           <div class="campo">
             <label class="etiqueta" for="pg-mes">Mes</label>
@@ -547,10 +573,11 @@ export function abrirFormularioPago(alumno, alGuardar, pago = null) {
                 .map((m) => `<option value="${m}" ${mesSugerido === m ? 'selected' : ''}>${nombreMes(m)}</option>`)
                 .join('')}
             </select>
+            <span class="ayuda" id="pg-vencimiento"></span>
           </div>
           <div class="campo">
             <label class="etiqueta" for="pg-anio">Año</label>
-            <input class="input" type="number" id="pg-anio" name="anio" value="${pago?.anio ?? anioActual()}" min="2000" max="2100" />
+            <input class="input" type="number" id="pg-anio" name="anio" value="${sugerido.anio}" min="2000" max="2100" />
           </div>
         </div>
 
@@ -565,7 +592,8 @@ export function abrirFormularioPago(alumno, alGuardar, pago = null) {
           </div>
           <div class="campo">
             <label class="etiqueta" for="pg-monto">Monto</label>
-            <input class="input" type="number" step="0.01" min="0" id="pg-monto" name="monto" value="${pago?.monto ?? nivel.mensualidad ?? 0}" required />
+            <input class="input" type="number" step="0.01" min="0" id="pg-monto" name="monto" value="${montoInicial}" required />
+            <span class="ayuda">Mensualidad del nivel: ${dinero(mensualidad)}</span>
           </div>
         </div>
 
@@ -573,10 +601,10 @@ export function abrirFormularioPago(alumno, alGuardar, pago = null) {
           <div class="campo">
             <label class="etiqueta" for="pg-estado">Estado</label>
             <select class="select" id="pg-estado" name="estado">
-              <option value="pagada" ${pago?.estado === 'pagada' || !pago ? 'selected' : ''}>Pagada</option>
-              <option value="pendiente" ${pago?.estado === 'pendiente' ? 'selected' : ''}>Pendiente</option>
-              <option value="becado" ${pago?.estado === 'becado' ? 'selected' : ''}>Becado</option>
-              <option value="condonado" ${pago?.estado === 'condonado' ? 'selected' : ''}>Condonado</option>
+              <option value="pagada" ${estadoInicial === 'pagada' ? 'selected' : ''}>Pagada</option>
+              <option value="pendiente" ${estadoInicial === 'pendiente' ? 'selected' : ''}>Pendiente</option>
+              <option value="becado" ${estadoInicial === 'becado' ? 'selected' : ''}>Becado (no se cobra)</option>
+              <option value="condonado" ${estadoInicial === 'condonado' ? 'selected' : ''}>Condonado</option>
             </select>
           </div>
           <div class="campo">
@@ -616,6 +644,28 @@ export function abrirFormularioPago(alumno, alGuardar, pago = null) {
 
   const form = modal.panel.querySelector('#form-pago');
   const error = modal.panel.querySelector('#pg-error');
+
+  // Vencimiento del periodo elegido (día límite del nivel).
+  const selMes = form.querySelector('#pg-mes');
+  const selAnio = form.querySelector('#pg-anio');
+  const selEstado = form.querySelector('#pg-estado');
+  const campoMonto = form.querySelector('#pg-monto');
+  const textoVence = form.querySelector('#pg-vencimiento');
+
+  const pintarVencimiento = () => {
+    if (!textoVence) return;
+    textoVence.textContent = textoVencimiento(Number(selMes.value), Number(selAnio.value), diaLimite);
+  };
+  selMes?.addEventListener('change', pintarVencimiento);
+  selAnio?.addEventListener('change', pintarVencimiento);
+  pintarVencimiento();
+
+  // Si se cambia a "Pagada" con el monto en cero, se propone la mensualidad.
+  selEstado?.addEventListener('change', () => {
+    if (selEstado.value === 'pagada' && Number(campoMonto.value) === 0 && mensualidad > 0) {
+      campoMonto.value = mensualidad;
+    }
+  });
 
   form.addEventListener('submit', async (evento) => {
     evento.preventDefault();

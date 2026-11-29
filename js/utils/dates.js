@@ -68,6 +68,31 @@ export function etiquetaMes(mes, anio) {
   return `${nombreMes(mes)} ${anio}`;
 }
 
+/**
+ * Periodo cuyo cobro ya venció según el día límite de pago.
+ * Con vencimiento el 15: hasta el día 14 corresponde el mes anterior.
+ */
+export function periodoVencido(diaLimite = 15, fecha = new Date()) {
+  const d = new Date(fecha);
+  const dia = d.getDate();
+  const mes = d.getMonth() + 1;
+  const anio = d.getFullYear();
+  if (dia >= Number(diaLimite)) return { mes, anio };
+  return mes === 1 ? { mes: 12, anio: anio - 1 } : { mes: mes - 1, anio };
+}
+
+/** Fecha de vencimiento de un periodo mensual (día límite dentro del mes). */
+export function fechaVencimiento(mes, anio, diaLimite = 15) {
+  const dia = Math.min(Math.max(Number(diaLimite) || 1, 1), 28);
+  return `${anio}-${String(Number(mes)).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+}
+
+/** Texto del vencimiento: "vence el 15 de noviembre de 2026". */
+export function textoVencimiento(mes, anio, diaLimite = 15) {
+  const dia = Math.min(Math.max(Number(diaLimite) || 1, 1), 28);
+  return `vence el ${dia} de ${nombreMes(mes).toLowerCase()} de ${anio}`;
+}
+
 /** Formato monetario MXN sin decimales. */
 export function dinero(numero) {
   const valor = Number(numero ?? 0);

@@ -127,10 +127,20 @@ administrador puede crear cuentas de maestra con una contraseña temporal.
 |---|---|
 | Nombre de la dependencia, RFC, domicilio, director | *Configuración → Institución* |
 | Banco, CLABE y titular | *Configuración → Institución → Cobranza* |
-| Mensualidad y cuota de inscripción | *Configuración → Niveles* |
+| Mensualidad y día de vencimiento | *Configuración → Niveles* (hoy: **$600 al mes**, vence el **15** de cada mes) |
+| Alumnos becados (no se cobra mensualidad) | Ficha del alumno → *Becado* |
+| Cuota de inscripción | *Configuración → Niveles* |
 | Grupos y docentes | *Configuración → Grupos* |
 | Ciclo escolar activo | *Configuración → Institución → Ciclo escolar* |
 | Texto de las constancias | *Configuración → Plantillas* |
+
+**Reglas de cobro implementadas**
+
+- La mensualidad de $600 se propone automáticamente al registrar un pago.
+- El periodo que toca cobrar se calcula con el día límite: hasta el día 14 se cobra
+  el mes anterior; del 15 en adelante, el mes en curso.
+- Un alumno marcado como **becado** no genera adeudo: sus meses aparecen como
+  “B” en la matriz y sus cobros pendientes se liberan al marcarlo becado.
 
 ---
 

@@ -12,13 +12,25 @@ import { abrirFormularioPago } from './ficha.js';
 
 const ESTADO_PILLS = {
   pagada: '<span class="pastilla pastilla--exito">P</span>',
-  pendiente: '<span class="pastilla pastilla--aviso">•</span>',
+  pendiente: '<span class="pastilla pastilla--aviso pastilla--solo">•</span>',
   becado: '<span class="pastilla pastilla--info">B</span>',
   condonado: '<span class="pastilla pastilla--neutro">C</span>',
 };
 
 export async function renderPagos(contenido) {
   const niveles = await listar(TABLAS.niveles, { orden: { columna: 'orden', asc: true } });
+
+  // Condiciones de cobro vigentes (pueden variar por nivel).
+  const montos = [...new Set(niveles.map((n) => Number(n.mensualidad ?? 0)))];
+  const dias = [...new Set(niveles.map((n) => Number(n.dia_limite_pago ?? 15)))];
+  const montoUnico = montos.length === 1 ? montos[0] : null;
+  const diaUnico = dias.length === 1 ? dias[0] : null;
+  const condiciones = [
+    montoUnico !== null ? `mensualidad de ${dinero(montoUnico)} al mes` : null,
+    diaUnico !== null ? `vence el ${diaUnico} de cada mes` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   let anio = anioActual();
   let filtroNivel = '';
@@ -31,6 +43,7 @@ export async function renderPagos(contenido) {
           <p class="antetitulo">Cobranza</p>
           <h1 class="pagina__titulo">Mensualidades</h1>
           <p class="pagina__sub">Registro de pagos por alumno y mes. Haz clic en una celda para registrar o corregir el cobro.</p>
+          ${condiciones ? `<p class="pagina__sub tenue">${escapeHTML(condiciones)}</p>` : ''}
         </div>
         <div class="pagina__acciones">
           <button class="btn btn--borde" type="button" id="btn-exportar-csv">${ICONO.descargar} CSV</button>
@@ -132,10 +145,15 @@ export async function renderPagos(contenido) {
       const estadoCelda = fila.meses[mes - 1].estado;
       if (!estadoCelda) return '<td class="tabla__num tenue">·</td>';
       const pago = fila.meses[mes - 1].pago;
-      const titulo = pago
-        ? `${estadoCelda} · ${dinero(pago.monto)}${pago.fecha_pago ? ` · ${pago.fecha_pago}` : ''}`
-        : estadoCelda;
-      return `<td class="tabla__num"><button class="celda-pago" type="button" data-alumno="${fila.alumno.id}" data-mes="${mes}" title="${escapeHTML(titulo)}">${
+      const diaLimite = Number(fila.alumno.nivel?.dia_limite_pago ?? 15);
+      const detalle = [
+        pago ? `${estadoCelda} · ${dinero(pago.monto)}` : estadoCelda,
+        pago?.fecha_pago ? `pago el ${pago.fecha_pago}` : null,
+        `vence el ${diaLimite} de ${nombreMesCorto(mes).toLowerCase()}`,
+      ]
+        .filter(Boolean)
+        .join(' · ');
+      return `<td class="tabla__num"><button class="celda-pago" type="button" data-alumno="${fila.alumno.id}" data-mes="${mes}" title="${escapeHTML(detalle)}">${
         ESTADO_PILLS[estadoCelda] ?? '<span class="pastilla pastilla--neutro">·</span>'
       }</button></td>`;
     };
@@ -180,7 +198,7 @@ export async function renderPagos(contenido) {
         </table>
       </div>
       <div class="tarjeta__pie fila--separada">
-        <span class="pequeno tenue">P = pagada · • = pendiente · B = becado · C = condonado</span>
+        <span class="pequeno tenue">P = pagada · • = pendiente · B = becado (no se cobra) · C = condonado</span>
         <span class="pequeno tenue">Clic en una celda para registrar el pago</span>
       </div>`;
 

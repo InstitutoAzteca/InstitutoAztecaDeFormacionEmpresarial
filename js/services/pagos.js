@@ -101,11 +101,10 @@ export async function matrizPagos(alumnos, { anio = anioActual() } = {}) {
     meses: Array.from({ length: 12 }, (_, i) => {
       const mes = i + 1;
       const pago = porAlumno.get(alumno.id)?.get(mes) ?? null;
-      return {
-        mes,
-        pago,
-        estado: pago?.estado ?? (mes <= mesActual() ? 'pendiente' : null),
-      };
+      const dentro = mes <= mesActual();
+      // Un alumno becado no debe mensualidad: se muestra como "B" y no como adeudo.
+      const estado = pago?.estado ?? (dentro ? (alumno.becado ? 'becado' : 'pendiente') : null);
+      return { mes, pago, estado };
     }),
   }));
 }
