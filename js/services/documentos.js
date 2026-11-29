@@ -56,6 +56,14 @@ export async function borrarDocumento(documento) {
   return eliminar(TABLAS.documentos, documento.id);
 }
 
+/** Sustituye un documento por una versión nueva, conservando su tipo. */
+export async function reemplazarDocumento(documento, archivo, subidoPor = null) {
+  if (!archivo) throw new Error('Selecciona un archivo.');
+  const nuevo = await subirDocumento(documento.alumno_id, archivo, documento.tipo, subidoPor, documento.nota);
+  await borrarDocumento(documento);
+  return nuevo;
+}
+
 /** Formatea el tamaño del archivo. */
 export function tamanoLegible(bytes = 0) {
   if (bytes < 1024) return `${bytes} B`;

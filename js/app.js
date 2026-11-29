@@ -17,24 +17,19 @@ import { renderConfiguracion } from './views/configuracion.js';
 
 const NAV = [
   {
-    grupo: 'Operación',
+    grupo: 'Principal',
     items: [
       { ruta: 'panel', etiqueta: 'Panel', icono: ICONO.panel, roles: [ROL.ADMIN, ROL.MAESTRA], vista: renderPanel },
       { ruta: 'alumnos', etiqueta: 'Alumnos', icono: ICONO.alumnos, roles: [ROL.ADMIN, ROL.MAESTRA], vista: renderAlumnos },
-      { ruta: 'pagos', etiqueta: 'Mensualidades', icono: ICONO.pagos, roles: [ROL.ADMIN], vista: renderPagos },
       { ruta: 'calificaciones', etiqueta: 'Calificaciones', icono: ICONO.calificaciones, roles: [ROL.ADMIN, ROL.MAESTRA], vista: renderCalificaciones },
       { ruta: 'documentos', etiqueta: 'Documentos', icono: ICONO.documentos, roles: [ROL.ADMIN], vista: renderDocumentos },
     ],
   },
   {
-    grupo: 'Análisis',
+    grupo: 'Extra',
     items: [
+      { ruta: 'pagos', etiqueta: 'Mensualidades', icono: ICONO.pagos, roles: [ROL.ADMIN], vista: renderPagos },
       { ruta: 'estadisticas', etiqueta: 'Estadísticas', icono: ICONO.estadisticas, roles: [ROL.ADMIN], vista: renderEstadisticas },
-    ],
-  },
-  {
-    grupo: 'Administración',
-    items: [
       { ruta: 'usuarios', etiqueta: 'Usuarios', icono: ICONO.usuarios, roles: [ROL.ADMIN], vista: renderUsuarios },
       { ruta: 'configuracion', etiqueta: 'Configuración', icono: ICONO.ajustes, roles: [ROL.ADMIN], vista: renderConfiguracion },
     ],
@@ -65,15 +60,16 @@ function pintarNavegacion() {
   const { seccion } = rutaActual();
   nav.innerHTML = itemsVisibles()
     .map(
-      (grupo) => `
-      <div class="lateral__grupo">
+      (grupo, indice) => `
+      <div class="lateral__grupo ${indice > 0 ? 'lateral__grupo--apartado' : ''}">
+        ${indice > 0 ? '<span class="lateral__regla" aria-hidden="true"></span>' : ''}
         <p class="lateral__grupo-titulo">${escapeHTML(grupo.grupo)}</p>
         ${grupo.items
           .map(
             (item) => `
-          <button class="lateral__enlace ${item.ruta === seccion ? 'is-activo' : ''}" type="button" data-ruta="${item.ruta}">
-            ${item.icono}
-            <span>${escapeHTML(item.etiqueta)}</span>
+          <button class="lateral__enlace ${item.ruta === seccion ? 'is-activo' : ''}" type="button" data-ruta="${item.ruta}" ${item.ruta === seccion ? 'aria-current="page"' : ''}>
+            <span class="lateral__icono">${item.icono}</span>
+            <span class="lateral__texto">${escapeHTML(item.etiqueta)}</span>
           </button>`,
           )
           .join('')}
@@ -102,8 +98,6 @@ function pintarUsuario() {
   nombre.textContent = nombreCompleto || perfil.correo || '';
   rol.textContent = perfil.rol === ROL.ADMIN ? 'Administrador' : 'Maestra';
 
-  const chip = document.getElementById('ciclo-valor');
-  if (chip) chip.textContent = estado.config?.ciclo_activo || 'Sin definir';
   pintarCiclo();
 }
 
@@ -157,6 +151,7 @@ async function renderRuta() {
 function mostrarLogin() {
   document.getElementById('app-view').setAttribute('hidden', '');
   document.getElementById('login-view').removeAttribute('hidden');
+  document.body.classList.remove('es-app');
   montarLogin({
     alEntrar: async ({ user, session }) => {
       const perfil = await cargarPerfil(user);
@@ -174,6 +169,7 @@ function mostrarLogin() {
 async function mostrarApp() {
   document.getElementById('login-view').setAttribute('hidden', '');
   document.getElementById('app-view').removeAttribute('hidden');
+  document.body.classList.add('es-app');
 
   await cargarConfig();
   pintarUsuario();

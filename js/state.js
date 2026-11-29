@@ -42,6 +42,9 @@ export function cuandoListo() {
 
 /** Refleja el ciclo escolar activo en la barra superior. */
 export function pintarCiclo() {
-  const chip = document.getElementById('ciclo-valor');
-  if (chip) chip.textContent = estado.config?.ciclo_activo || 'Sin definir';
+  const chip = document.getElementById('ciclo-chip');
+  const valor = document.getElementById('ciclo-valor');
+  const ciclo = estado.config?.ciclo_activo || '';
+  if (chip) chip.hidden = !ciclo;
+  if (valor) valor.textContent = ciclo;
 }

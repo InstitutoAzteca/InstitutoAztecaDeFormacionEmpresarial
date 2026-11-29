@@ -67,7 +67,9 @@ async function panelAdmin({ alumnos, totales, meses, niveles }) {
     {
       etiqueta: 'Ingresos del año',
       valor: dinero(meses.reduce((suma, m) => suma + m.recaudado, 0)),
-      nota: `Ciclo ${estado.config?.ciclo_activo || 'sin definir'}`,
+      nota: estado.config?.ciclo_activo
+        ? `Ciclo ${escapeHTML(estado.config.ciclo_activo)}`
+        : 'Configura el ciclo escolar en Configuración',
       tono: 'oro',
     },
   ];
@@ -221,7 +223,7 @@ async function panelMaestra({ alumnos, niveles }) {
         <div>
           <p class="antetitulo">Instituto Azteca de Formación Empresarial</p>
           <h1 class="pagina__titulo">Panel docente</h1>
-          <p class="pagina__sub">Alumnos, grupos y avance de calificaciones del ciclo ${escapeHTML(estado.config?.ciclo_activo || 'sin definir')}.</p>
+          <p class="pagina__sub">Alumnos, grupos y avance de calificaciones${estado.config?.ciclo_activo ? ` del ciclo ${escapeHTML(estado.config.ciclo_activo)}` : ''}.</p>
         </div>
         <div class="pagina__acciones">
           <a class="btn btn--primario" href="#/calificaciones">Capturar calificaciones</a>

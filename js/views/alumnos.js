@@ -1,8 +1,9 @@
 // views/alumnos.js — listado, alta y edición de alumnos.
 
-import { ROL, TABLAS } from '../config.js';
+import { EXPEDIENTE_ALTA, ROL, TABLAS } from '../config.js';
 import { listarAlumnos, crearAlumno, actualizarAlumno, generarCodigo } from '../services/alumnos.js';
 import { listar } from '../services/db.js';
+import { subirDocumento, tamanoLegible } from '../services/documentos.js';
 import { estado } from '../state.js';
 import { escapeHTML, aviso, abrirModal, confirmar, normalizar, retrasar, ICONO } from '../utils/ui.js';
 import { formatoFecha } from '../utils/dates.js';
@@ -271,6 +272,34 @@ export async function abrirFormularioAlumno({ niveles, grupos, alumno = null, al
           <span class="check__texto">Alumno becado (las mensualidades se registran como becado).</span>
         </label>
 
+        ${
+          esEdicion
+            ? ''
+            : `
+        <div class="seccion">
+          <div>
+            <p class="seccion__titulo">Documentos del expediente</p>
+            <p class="pequeno tenue">Opcional. Adjunta los PDF que tengas a la mano; los que falten los puedes subir después desde la ficha del alumno.</p>
+          </div>
+          <div class="expediente" id="expediente">
+            ${EXPEDIENTE_ALTA.map(
+              (doc) => `
+              <div class="expediente__fila" data-fila="${doc.tipo}">
+                <div class="expediente__datos">
+                  <span class="expediente__nombre">${escapeHTML(doc.etiqueta)}</span>
+                  <span class="expediente__estado" data-estado="${doc.tipo}">Sin archivo</span>
+                </div>
+                <div class="expediente__acciones">
+                  <label class="btn btn--sm btn--borde" for="doc-${doc.tipo}">${ICONO.adjuntar} Adjuntar</label>
+                  <input type="file" id="doc-${doc.tipo}" data-doc="${doc.tipo}" accept="application/pdf,.pdf" hidden />
+                  <button class="btn btn--sm btn--fantasma btn--icono" type="button" data-quitar="${doc.tipo}" aria-label="Quitar ${escapeHTML(doc.etiqueta)}" hidden>${ICONO.borrar}</button>
+                </div>
+              </div>`,
+            ).join('')}
+          </div>
+        </div>`
+        }
+
         <p class="alerta alerta--error" id="al-error" hidden></p>
       </form>`,
     pie: `
@@ -282,6 +311,56 @@ export async function abrirFormularioAlumno({ niveles, grupos, alumno = null, al
 
   const form = modal.panel.querySelector('#form-alumno');
   const error = modal.panel.querySelector('#al-error');
+
+  // Archivos del expediente: opcionales, uno por tipo.
+  const archivos = new Map();
+
+  modal.panel.querySelectorAll('[data-doc]').forEach((input) => {
+    const tipo = input.dataset.doc;
+    const fila = modal.panel.querySelector(`[data-fila="${tipo}"]`);
+    const texto = modal.panel.querySelector(`[data-estado="${tipo}"]`);
+    const quitar = modal.panel.querySelector(`[data-quitar="${tipo}"]`);
+
+    const limpiar = () => {
+      archivos.delete(tipo);
+      fila.classList.remove('is-lleno', 'is-error');
+      texto.textContent = 'Sin archivo';
+      quitar.hidden = true;
+    };
+
+    input.addEventListener('change', () => {
+      const archivo = input.files?.[0];
+      if (!archivo) {
+        limpiar();
+        return;
+      }
+      const esPdf = archivo.type === 'application/pdf' || archivo.name.toLowerCase().endsWith('.pdf');
+      if (!esPdf) {
+        limpiar();
+        fila.classList.add('is-error');
+        texto.textContent = 'Sólo se aceptan archivos en PDF.';
+        input.value = '';
+        return;
+      }
+      if (archivo.size > 10 * 1024 * 1024) {
+        limpiar();
+        fila.classList.add('is-error');
+        texto.textContent = 'El archivo supera el límite de 10 MB.';
+        input.value = '';
+        return;
+      }
+      archivos.set(tipo, archivo);
+      fila.classList.remove('is-error');
+      fila.classList.add('is-lleno');
+      texto.textContent = `${archivo.name} · ${tamanoLegible(archivo.size)}`;
+      quitar.hidden = false;
+    });
+
+    quitar?.addEventListener('click', () => {
+      input.value = '';
+      limpiar();
+    });
+  });
 
   form.addEventListener('submit', async (evento) => {
     evento.preventDefault();
@@ -306,6 +385,11 @@ export async function abrirFormularioAlumno({ niveles, grupos, alumno = null, al
       return;
     }
 
+    const boton = modal.panel.querySelector('[type="submit"]');
+    const etiquetaBoton = boton.textContent;
+    boton.disabled = true;
+    boton.textContent = esEdicion ? 'Guardando…' : 'Registrando…';
+
     try {
       if (esEdicion) {
         await actualizarAlumno(alumno.id, datos);
@@ -315,7 +399,22 @@ export async function abrirFormularioAlumno({ niveles, grupos, alumno = null, al
           const nivel = niveles.find((n) => n.id === datos.nivel_id);
           datos.codigo = await generarCodigo((nivel?.clave ?? 'EST').slice(0, 3).toUpperCase());
         }
-        await crearAlumno(datos, estado.perfil?.id ?? null);
+        const nuevo = await crearAlumno(datos, estado.perfil?.id ?? null);
+
+        if (archivos.size) {
+          boton.textContent = 'Guardando documentos…';
+          const fallidos = [];
+          for (const [tipo, archivo] of archivos) {
+            try {
+              await subirDocumento(nuevo.id, archivo, tipo, estado.perfil?.id ?? null);
+            } catch (errorDocumento) {
+              fallidos.push(errorDocumento.message || 'Archivo rechazado');
+            }
+          }
+          if (fallidos.length) {
+            aviso(`Alumno registrado; ${fallidos.length} documento(s) no se pudieron guardar`, 'error', 8000);
+          }
+        }
         aviso('Alumno registrado', 'exito');
       }
       modal.close();
@@ -323,6 +422,8 @@ export async function abrirFormularioAlumno({ niveles, grupos, alumno = null, al
     } catch (errorGuardado) {
       error.textContent = errorGuardado.message || 'No se pudo guardar el alumno.';
       error.removeAttribute('hidden');
+      boton.disabled = false;
+      boton.textContent = etiquetaBoton;
     }
   });
 }

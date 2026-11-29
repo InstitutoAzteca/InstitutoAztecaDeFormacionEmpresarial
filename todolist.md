@@ -39,6 +39,8 @@
 - [x] Subida de PDFs por alumno a Storage (validación de tipo y tamaño)
 - [x] Enlaces firmados para descarga
 - [x] Eliminación de archivo + registro
+- [x] Expediente opcional en el alta (acta, INE tutor, INE estudiante, certificado, CURP, boleta)
+- [x] Reemplazar y eliminar documentos desde la ficha
 
 ## 💰 Fase 5 — Mensualidades
 - [x] Matriz alumno × mes con estado por periodo
@@ -81,6 +83,8 @@
 - [x] Revisión visual en móvil
 - [x] Base de datos limpia: sin alumnos, pagos ni archivos de prueba
 - [x] Una sola cuenta activa: Areli (administradora)
+- [x] Menú lateral con bloques Principal / Extra
+- [x] Scroll en un solo contenedor (sin barras dobles)
 
 ---
 

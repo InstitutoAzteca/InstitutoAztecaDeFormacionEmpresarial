@@ -4,7 +4,7 @@ import { ROL, TABLAS, TIPOS_DOCUMENTO, TIPOS_ARCHIVO, METODOS_PAGO, CONCEPTOS } 
 import { estado } from '../state.js';
 import { obtenerAlumno, registrarBaja, reingresarAlumno } from '../services/alumnos.js';
 import { listar } from '../services/db.js';
-import { documentosDeAlumno, subirDocumento, enlaceDocumento, borrarDocumento, tamanoLegible, etiquetaTipoArchivo } from '../services/documentos.js';
+import { documentosDeAlumno, subirDocumento, enlaceDocumento, borrarDocumento, reemplazarDocumento, tamanoLegible, etiquetaTipoArchivo } from '../services/documentos.js';
 import { pagosDeAlumno, registrarPago, etiquetaMetodo, etiquetaConcepto } from '../services/pagos.js';
 import { calificacionesDeAlumno, resumenAcademico, etiquetaPeriodo } from '../services/calificaciones.js';
 import { constanciasDeAlumno } from '../services/constancias.js';
@@ -222,12 +222,17 @@ function panelDocumentos(alumno, esAdmin) {
           <h3 class="seccion__titulo">Documentación del alumno</h3>
           <p class="pequeno tenue">Archivos PDF almacenados de forma segura.</p>
         </div>
-        <div>
-          <label class="btn btn--primario" for="input-doc-alumno" role="button">
-            ${ICONO.agregar} Subir PDF
-          </label>
-          <input type="file" id="input-doc-alumno" accept="application/pdf,.pdf" hidden />
-        </div>
+      </div>
+      <div class="carga mb-4">
+        <select class="select" id="doc-tipo" aria-label="Tipo de documento">
+          ${Object.entries(TIPOS_ARCHIVO)
+            .map(([valor, etiqueta]) => `<option value="${valor}">${escapeHTML(etiqueta)}</option>`)
+            .join('')}
+        </select>
+        <label class="btn btn--primario" for="input-doc-alumno" role="button">
+          ${ICONO.subir} Subir PDF
+        </label>
+        <input type="file" id="input-doc-alumno" accept="application/pdf,.pdf" hidden />
       </div>
       <div id="lista-documentos">
         <div class="cargando"><span class="cargando__giro"></span></div>
@@ -270,7 +275,8 @@ async function conectarDocumentos(alumno, esAdmin) {
                 <td class="pequeno tenue">${escapeHTML(formatoFecha(doc.creado_en))}</td>
                 <td class="tabla__acciones">
                   <button class="btn btn--sm btn--borde" type="button" data-descargar="${doc.id}">Ver</button>
-                  ${esAdmin ? `<button class="btn btn--sm btn--fantasma" type="button" data-borrar="${doc.id}" aria-label="Eliminar documento">${ICONO.borrar}</button>` : ''}
+                  ${esAdmin ? `<button class="btn btn--sm btn--fantasma btn--icono" type="button" data-reemplazar="${doc.id}" aria-label="Reemplazar documento" title="Reemplazar">${ICONO.reemplazar}</button>` : ''}
+                  ${esAdmin ? `<button class="btn btn--sm btn--fantasma btn--icono" type="button" data-borrar="${doc.id}" aria-label="Eliminar documento" title="Eliminar">${ICONO.borrar}</button>` : ''}
                 </td>
               </tr>`,
               )
@@ -288,6 +294,31 @@ async function conectarDocumentos(alumno, esAdmin) {
         } catch (error) {
           aviso(error.message, 'error');
         }
+      });
+    });
+
+    lista.querySelectorAll('[data-reemplazar]').forEach((boton) => {
+      boton.addEventListener('click', () => {
+        const documento = documentos.find((d) => d.id === boton.dataset.reemplazar);
+        if (!documento) return;
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.accept = 'application/pdf,.pdf';
+        input.hidden = true;
+        document.body.appendChild(input);
+        input.addEventListener('change', async () => {
+          const archivo = input.files?.[0];
+          input.remove();
+          if (!archivo) return;
+          try {
+            await reemplazarDocumento(documento, archivo, estado.perfil?.id ?? null);
+            aviso('Documento actualizado', 'exito');
+            await pintar();
+          } catch (error) {
+            aviso(error.message || 'No se pudo reemplazar el documento.', 'error');
+          }
+        });
+        input.click();
       });
     });
 
@@ -311,11 +342,12 @@ async function conectarDocumentos(alumno, esAdmin) {
   await pintar();
 
   const input = document.querySelector('#input-doc-alumno');
+  const selectTipo = document.querySelector('#doc-tipo');
   input?.addEventListener('change', async () => {
     const archivo = input.files?.[0];
     if (!archivo) return;
     try {
-      await subirDocumento(alumno.id, archivo, 'otro', estado.perfil?.id ?? null);
+      await subirDocumento(alumno.id, archivo, selectTipo?.value || 'otro', estado.perfil?.id ?? null);
       aviso('Documento subido', 'exito');
       input.value = '';
       await pintar();

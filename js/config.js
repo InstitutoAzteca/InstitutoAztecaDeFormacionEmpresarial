@@ -41,13 +41,25 @@ export const TIPOS_DOCUMENTO = Object.freeze({
 });
 
 export const TIPOS_ARCHIVO = Object.freeze({
-  ine: 'Identificación oficial (INE)',
-  acta: 'Acta de nacimiento',
+  acta_nacimiento: 'Acta de nacimiento',
+  ine_tutor: 'INE del tutor',
+  ine_estudiante: 'INE del estudiante (mayor de edad)',
+  certificado_estudios: 'Certificado de estudios',
   curp: 'Constancia de CURP',
+  boleta_calificaciones: 'Boleta de calificaciones',
   domicilio: 'Comprobante de domicilio',
-  titulo: 'Título o certificado de estudios previos',
   otro: 'Otro documento',
 });
+
+/** Expediente que se puede adjuntar al dar de alta a un alumno (todo opcional). */
+export const EXPEDIENTE_ALTA = Object.freeze([
+  { tipo: 'acta_nacimiento', etiqueta: 'Acta de nacimiento' },
+  { tipo: 'ine_tutor', etiqueta: 'INE del tutor' },
+  { tipo: 'ine_estudiante', etiqueta: 'INE del estudiante (mayor de edad)' },
+  { tipo: 'certificado_estudios', etiqueta: 'Certificado de estudios' },
+  { tipo: 'curp', etiqueta: 'Constancia de CURP' },
+  { tipo: 'boleta_calificaciones', etiqueta: 'Boleta de calificaciones' },
+]);
 
 export const PERIODOS = Object.freeze([
   { valor: 'parcial_1', etiqueta: 'Parcial 1' },

@@ -16,8 +16,8 @@
 | Módulo | Qué resuelve |
 |---|---|
 | **Panel** | Ingresos del mes, cartera vencida, matrícula por nivel y gráfica de 12 meses. Vista diferenciada para maestra. |
-| **Alumnos** | Alta y edición de expedientes, búsqueda, filtros por nivel y estado, ficha completa por alumno. |
-| **Documentos** | Subida de PDFs por alumno (INE, acta, CURP, comprobante de domicilio) a un bucket privado con URLs firmadas. |
+| **Alumnos** | Alta y edición de expedientes, búsqueda, filtros por nivel y estado, ficha completa por alumno. En el alta se puede **adjuntar el expediente en PDF** (opcional) y completarlo o corregirlo después desde la ficha. |
+| **Documentos** | Subida de PDFs por alumno (acta de nacimiento, INE del tutor, INE del estudiante, certificado de estudios, CURP, boleta, comprobante de domicilio) a un bucket privado con URLs firmadas; se pueden reemplazar o eliminar. |
 | **Mensualidades** | Matriz alumno × mes con registro de pago (importe, método, referencia), adeudos y exportación CSV/PDF. |
 | **Inscripciones y bajas** | Alta por ciclo, reinscripción y expediente de baja con adeudo final. |
 | **Calificaciones** | Captura por grupo, materia y periodo (Parcial 1–3 y Final), escala 0–10, promedio automático. |
@@ -53,6 +53,41 @@ protección.
 | Archivos | Supabase Storage (bucket privado `iafe-documentos`) |
 | PDF | jsPDF + jsPDF-AutoTable (generación en el navegador) |
 | Hosting | GitHub Pages (Actions) |
+
+---
+
+## 🧭 Navegación
+
+El menú lateral tiene dos bloques:
+
+| Bloque | Secciones |
+|---|---|
+| **Principal** | Panel, Alumnos, Calificaciones, Documentos. |
+| **Extra** | Mensualidades (registro de pagos), Estadísticas, Usuarios, Configuración. |
+
+El cuerpo de la aplicación es el único contenedor de desplazamiento: la barra
+superior y el lateral permanecen fijos, así que no hay barras dobles ni saltos
+al cambiar de sección. En móvil el lateral se abre como cajón.
+
+---
+
+## 📎 Expediente en PDF
+
+Al registrar un alumno aparece la sección **Documentos del expediente** con un
+espacio por tipo de documento. Todos son opcionales:
+
+| Documento | Clave en la base |
+|---|---|
+| Acta de nacimiento | `acta_nacimiento` |
+| INE del tutor | `ine_tutor` |
+| INE del estudiante (mayor de edad) | `ine_estudiante` |
+| Certificado de estudios | `certificado_estudios` |
+| Constancia de CURP | `curp` |
+| Boleta de calificaciones | `boleta_calificaciones` |
+
+Los PDF se guardan en el bucket privado `iafe-documentos` y quedan en el
+expediente del alumno. Después se pueden **agregar, reemplazar o eliminar**
+desde la pestaña *Documentos* de su ficha (solo el administrador).
 
 ---
 
