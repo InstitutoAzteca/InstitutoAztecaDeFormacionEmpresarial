@@ -178,7 +178,7 @@ contraseña incorrecta.
 |---|---|
 | `Areli` | Acceso con el rol de esa persona. |
 | `areli`, `Arelí` | Igual (no distingue mayúsculas ni acentos). |
-| `Areli Relijánette` | Nombre completo. |
+| `Areli Janette` | Nombre completo. |
 | `parelijanette@gmail.com` | El correo completo sigue funcionando. |
 
 - Alias ambiguo (varias coincidencias) → acceso denegado, sin revelar cuáles.
